@@ -20,12 +20,15 @@ class MapScreen extends JPanel {
     private final JLabel nextLine = Style.text("", 12, false, DIM);
     private final JPanel card = surface(new BorderLayout());
     private final JPanel rows = new JPanel(new GridLayout(0,1));
+    private static final int NAME_H = 28;
+    private static final int ACTION_H = 40;
+    private static final int ROW_H = NAME_H + 2 * ACTION_H;
     private final JPanel tools = surface(new GridLayout(3,1));
     private final JLayeredPane stage = new JLayeredPane() {
         @Override public void doLayout() {
             int w=getWidth(), h=getHeight();
             map.setBounds(0,0,w,h);
-            int ch=Math.min(Math.max(1,h-164), 12+Math.min(3,rows.getComponentCount())*60);
+            int ch=Math.min(Math.max(1,h-152), 12+Math.min(3,rows.getComponentCount())*ROW_H);
             card.setBounds(12,h-ch-12,w-24,ch);
             tools.setBounds(w-52,h-(card.isVisible()?ch+24:16)-120,40,120);
             map.setOverlayBounds(tools.getBounds(),card.isVisible()?card.getBounds():null);
@@ -303,36 +306,77 @@ class MapScreen extends JPanel {
         scroll.getViewport().setOpaque(false);
         scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.getVerticalScrollBar().setUnitIncrement(60);
+        scroll.getVerticalScrollBar().setUnitIncrement(ROW_H);
         card.add(scroll);
         card.addMouseListener(new java.awt.event.MouseAdapter(){});
     }
 
     private JPanel shopRow(Restaurant r, boolean first){
-        JPanel row=new JPanel(new GridLayout(2,1));
-        row.setPreferredSize(new Dimension(220,60));
+        JPanel row=new JPanel(new BorderLayout());
+        row.setPreferredSize(new Dimension(220,ROW_H));
         row.setOpaque(false);
         JPanel top=new JPanel(new BorderLayout(4,0));
-        JPanel bottom=new JPanel(new BorderLayout(4,0));
         top.setOpaque(false);
-        bottom.setOpaque(false);
+        if(!first) top.setBorder(BorderFactory.createMatteBorder(1,0,0,0,new Color(220,236,255,46)));
         top.add(Style.text(r.getName(), 15, true, LIGHT));
         if(first) top.add(icon("닫기",()->map.select(null)),BorderLayout.EAST);
+        top.setPreferredSize(new Dimension(220,NAME_H));
+        row.add(top,BorderLayout.NORTH);
+
         ProgressService p=state.progress();
-        String mine=p.isLit(r.getId())?"불 켜짐":p.deliveryCount(r.getId())>0
-                ?"배달 "+p.deliveryCount(r.getId())+"/"+ProgressService.DELIVERY_TO_LIGHT:"아직 꺼져 있어요";
-        bottom.add(Style.text(r.getCategoryLabel()+" · "+r.getDistance()+"m · "+mine,12,false,DIM));
-        JButton detail=new MotionButton("상세 보기");
-        detail.setForeground(GOLD);
-        detail.setFont(Style.font(13,true));
-        detail.setBorder(new EmptyBorder(0,4,0,4));
-        detail.setContentAreaFilled(false);
-        detail.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        detail.addActionListener(e->app.openDetail(r));
-        bottom.add(detail,BorderLayout.EAST);
-        row.add(top);
-        row.add(bottom);
+        String info=r.getCategoryLabel()+" · "+r.getDistance()+"m";
+        if(p.isLit(r.getId())) info+=" · 내가 밝힌 가게";
+        else if(p.deliveryCount(r.getId())>0)
+            info+=" · 배달 "+p.deliveryCount(r.getId())+"/"+ProgressService.DELIVERY_TO_LIGHT;
+        JPanel actions=new JPanel(new GridLayout(2,1));
+        actions.setOpaque(false);
+        actions.add(cardLink(info,"상세 보기",()->app.openDetail(r)));
+        actions.add(cardLink(reviewLine(r),"정령들의 후기",()->app.openVoices(r)));
+        row.add(actions,BorderLayout.CENTER);
         return row;
+    }
+
+    private String reviewLine(Restaurant r){
+        Experience latest=null;
+        for(Experience e:state.getMine())
+            if(e.getShopId().equals(r.getId()) && (latest==null || e.getDate().isAfter(latest.getDate()))) latest=e;
+        if(latest!=null){
+            String date=latest.getDate().getMonthValue()+"."+latest.getDate().getDayOfMonth();
+            return date+" "+latest.getMode().getLabel()+" · "+latest.answerText();
+        }
+        ShopVoices v=state.voicesOf(r.getId());
+        if(v.getValid()==0) return v.getWithText().isEmpty()?"아직 후기가 없어요":"후기 글 "+v.getWithText().size()+"건";
+        return "다 좋았어요 "+v.getGood()+" · 아쉬웠어요 "+v.getBad();
+    }
+
+    // 설명과 오른쪽 링크 사이의 여백도 같은 버튼에 포함한다.
+    private JButton cardLink(String summary,String title,Runnable action){
+        MotionButton button=new MotionButton();
+        button.setLayout(new BorderLayout(6,0));
+        button.setContentAreaFilled(false);
+        button.setBorder(new EmptyBorder(0,0,0,4));
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.getAccessibleContext().setAccessibleName(title+" · "+summary);
+        button.add(Style.text(summary,12,false,DIM),BorderLayout.CENTER);
+        JPanel link=new JPanel(new BorderLayout(3,0));
+        link.setOpaque(false);
+        link.add(Style.text(title,13,true,GOLD),BorderLayout.CENTER);
+        link.add(new Chevron(Chevron.Dir.RIGHT,GOLD),BorderLayout.EAST);
+        button.add(link,BorderLayout.EAST);
+        // 세로로 끌어 목록을 넘긴 뒤 같은 줄에서 놓아도 화면이 열리지 않게 한다.
+        java.awt.event.MouseAdapter drag=new java.awt.event.MouseAdapter(){
+            private int startY;
+            @Override public void mousePressed(java.awt.event.MouseEvent e){ startY=e.getYOnScreen(); }
+            @Override public void mouseDragged(java.awt.event.MouseEvent e){
+                if(Math.abs(e.getYOnScreen()-startY)<6) return;
+                button.getModel().setArmed(false);
+                button.getModel().setPressed(false);
+            }
+        };
+        button.addMouseListener(drag);
+        button.addMouseMotionListener(drag);
+        button.addActionListener(e->action.run());
+        return button;
     }
 
     private static JPanel surface(LayoutManager layout){

@@ -5,6 +5,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 
 // 앱 전체가 함께 쓰는 상태 하나: 식당 자료, 지도 뼈대, 다른 손님 샘플, 지금 로그인한 사람과 그 사람의 기록·성장.
@@ -29,13 +30,13 @@ class AppState {
 	private ProgressService progress = new ProgressService(mine);
 
 	private boolean realData;       // 실제 수집 자료를 쓰는가 (아니면 가상 자료)
+	private Set<String> confirmedNoText = Set.of();
 
 	// 시연 모드
 	private boolean demo;
 	private ProgressService lastGain;
 	boolean earnedXp() { return lastGain == progress; }
 	private int dayOffset;          // "다음 날"을 누른 만큼 날짜를 미룬다
-	private boolean verifyOk = true; // 모의 인증 결과
 
 	// 둘러보기 상태로 시작한다 (앱이 쓰는 생성자)
 	AppState(RestaurantList list, MapLayout layout, List<Experience> samples, VoteFile votes) {
@@ -63,7 +64,13 @@ class AppState {
 	boolean isDemo() { return demo; }
 	boolean isRealData() { return realData; }
 	void setRealData(boolean r) { realData = r; }
-	boolean isVerifyOk() { return verifyOk; }
+	// 수집 결과가 비어 있다는 이유만으로 네이버에 글 후기가 없다고 단정하지 않는다.
+	void loadConfirmedNoText(File file) throws IOException {
+		confirmedNoText = file.isFile() ? Set.copyOf(java.nio.file.Files.readAllLines(file.toPath())) : Set.of();
+	}
+	boolean hasNoNaverText(Restaurant shop) {
+		return realData && shop.getAnalyzed() == 0 && confirmedNoText.contains(shop.getId());
+	}
 	User getUser() { return user; }
 	File getStoreFile() { return store == null ? null : store.getFile(); }
 
@@ -92,7 +99,6 @@ class AppState {
 		else votes.clearMine();
 		demo = false;
 		dayOffset = 0;
-		verifyOk = true;
 		user = u;
 		userStore = store;
 		userVoteFile = myVotes;
@@ -122,12 +128,6 @@ class AppState {
 		List<Experience> all = new ArrayList<>(samples);
 		all.addAll(mine);
 		return new ShopVoices(shopId, all);
-	}
-
-	// 모의 인증: 방문은 가게 50m 안인지, 배달은 이 가게 주문이 끝났는지 확인하는 척한다.
-	// 실제 위치·주문 정보는 읽지 않는다. 시연 메뉴에서 성공/실패를 정할 수 있다
-	boolean verify(Restaurant r, UseMode mode) {
-		return verifyOk;
 	}
 
 	// 전손시 리뷰 하나를 저장한다. 저장에 성공해야만 기록과 성장이 바뀐다.
@@ -187,7 +187,6 @@ class AppState {
 		demo = true;
 		setRecords(copyCurrent ? new ArrayList<>(mine) : new ArrayList<>());
 		dayOffset = 0;
-		verifyOk = true;
 		changed();
 	}
 
@@ -233,18 +232,12 @@ class AppState {
 		if (voteFile != null) voteFile.delete();
 		demo = false;
 		dayOffset = 0;
-		verifyOk = true;
 		store = userStore;
 		voteFile = userVoteFile;
 		if (userVoteFile != null) votes.loadMine(userVoteFile);
 		else votes.clearMine();
 		mine = store == null ? new ArrayList<>() : new ArrayList<>(store.load());
 		progress = new ProgressService(mine);
-		changed();
-	}
-
-	void setVerifyOk(boolean ok) {
-		verifyOk = ok;
 		changed();
 	}
 

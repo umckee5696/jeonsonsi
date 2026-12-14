@@ -5,4 +5,5 @@ cd "$(dirname "$0")"
 mkdir -p bin-test
 javac --release 17 -encoding UTF-8 -d bin-test src/*.java test/*.java
 java -Djava.awt.headless=true -cp bin-test RuleTest
+java -Djava.awt.headless=true -cp bin-test ReviewClassifierTest
 exec java -Djava.awt.headless=true -cp bin-test WalkSceneTest

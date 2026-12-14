@@ -17,6 +17,18 @@ enum UseMode {
 	String getButton() { return button; }
 	String[] getItems() { return items; }
 
+	boolean offers(String item) {
+		for (String key : items) if (key.equals(item)) return true;
+		return false;
+	}
+
+	// 두 방식에서 모두 고를 수 있는 항목은 전체 유효 응답이 기준이다.
+	static UseMode onlyFor(String item) {
+		boolean visit = VISIT.offers(item), delivery = DELIVERY.offers(item);
+		if (visit == delivery) return null;
+		return visit ? VISIT : DELIVERY;
+	}
+
 	static UseMode of(String label) {
 		for (UseMode m : values())
 			if (m.label.equals(label)) return m;

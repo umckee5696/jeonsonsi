@@ -31,11 +31,7 @@ class DemoDialog extends JDialog {
 		root.add(row(mode));
 		root.add(Box.createVerticalStrut(10));
 
-		root.add(Style.text("인증과 날짜", 13, true, Style.INK));
-		root.add(row(
-				button("다음 인증 성공", () -> { demo(); state.setVerifyOk(true); return "다음 인증은 성공해요"; }),
-				button("다음 인증 실패", () -> { demo(); state.setVerifyOk(false); return "다음 인증은 실패해요"; }),
-				button("다음 날로", () -> { demo(); state.nextDay(); return "오늘: " + state.today(); })));
+		root.add(row(button("다음 날로", () -> { demo(); state.nextDay(); return "오늘: " + state.today(); })));
 		root.add(Box.createVerticalStrut(10));
 
 		root.add(Style.text("상태 불러오기 (한 번 더 다녀오면 다음 변화가 보여요)", 13, true, Style.INK));

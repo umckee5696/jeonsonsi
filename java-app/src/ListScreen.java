@@ -193,13 +193,13 @@ public class ListScreen extends JPanel {
 			if (RestaurantList.byRate(sortMode) && RestaurantList.count(items.get(i), sortMode, voices) < minimum
 					&& (i == 0 || RestaurantList.count(items.get(i-1), sortMode, voices) >= minimum)) {
 				listBox.add(Box.createVerticalStrut(10));
-				listBox.add(Style.text((RestaurantList.guest(sortMode) ? "손님 후기 " : "분석 리뷰 ") + minimum + "건 미만", 13, true, Style.SUB));
+				listBox.add(Style.text((RestaurantList.guest(sortMode) ? "정령들의 후기 " : "분석 리뷰 ") + minimum + "건 미만", 13, true, Style.SUB));
 			}
 			listBox.add(restaurantCard(items.get(i), voices.get(items.get(i))));
 		}
 		listBox.add(Box.createVerticalStrut(12));
 		listBox.add(Style.wrap((state.isRealData() ? "네이버 후기는 네이버 플레이스 방문자 리뷰 중 이 앱이 분석한 후기예요."
-				: "식당·리뷰·수치는 모두 시연용 가상 데이터예요.") + "<br>손님 후기에는 시연용 데이터가 포함돼요.<br>음식 그림은 업종별 대표 이미지예요.<br>아이콘: Thiings (thiings.co)", 11, false, Style.SUB));
+				: "식당·리뷰·수치는 모두 시연용 가상 데이터예요.") + "<br>정령들의 후기에는 시연용 데이터가 포함돼요.<br>음식 그림은 업종별 대표 이미지예요.<br>아이콘: Thiings (thiings.co)", 11, false, Style.SUB));
 		listBox.revalidate();
 		listBox.repaint();
 		SwingUtilities.invokeLater(() -> { listBox.revalidate(); listBox.repaint(); });
@@ -344,7 +344,7 @@ public class ListScreen extends JPanel {
 		for (int i = 0; i < RestaurantList.SORTS.length; i++) {
 			if (i == 1 || i == RestaurantList.FIRST_GUEST) {
 				menu.addSeparator();
-				JLabel basis = Style.text(RestaurantList.guest(i) ? "손님 후기 기준" : state.isRealData() ? "네이버 후기 기준" : "외부 분석 기준", 11, false, Style.SUB);
+				JLabel basis = Style.text(RestaurantList.guest(i) ? "정령들의 후기 기준" : state.isRealData() ? "네이버 후기 기준" : "외부 분석 기준", 11, false, Style.SUB);
 				basis.setBorder(new EmptyBorder(5, 14, 1, 12));
 				menu.add(basis);
 			}
@@ -470,9 +470,13 @@ public class ListScreen extends JPanel {
 		body.add(Box.createVerticalStrut(2));
 		JPanel counts = Style.row();
 		counts.add(Style.text("아쉬운 점  ", 11, true, Style.INK));
-		addCount(counts, state.isRealData() ? "네이버 후기" : "외부 후기", r.getMentionedCount(), r.getAnalyzed());
+		if (state.isRealData() && r.getAnalyzed() == 0) {
+			counts.add(Style.text(state.hasNoNaverText(r) ? "네이버 글 후기 없음" : "네이버 분석 자료 없음", 11, false, Style.SUB));
+		} else {
+			addCount(counts, state.isRealData() ? "네이버 후기" : "외부 후기", r.getMentionedCount(), r.getAnalyzed());
+		}
 		counts.add(Style.text(" · ", 11, false, Style.SUB));
-		addCount(counts, "손님 후기", voices.getBad(), voices.getValid());
+		addCount(counts, "정령들의 후기", voices.getBad(), voices.getValid());
 		if (counts.getPreferredSize().width > 238) {
 			for (Component label : counts.getComponents())
 				label.setFont(label.getFont().deriveFont(10f));

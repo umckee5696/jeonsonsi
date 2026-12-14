@@ -33,8 +33,10 @@ class Experience {
 		this.answers = Collections.unmodifiableList(new ArrayList<>(answers));
 		Map<String, String> lv = new LinkedHashMap<>();
 		if (!special && levels != null)
-			for (String item : answers) if (levels.get(item) != null) lv.put(item, "위생".equals(item) && "많이 불편했어요".equals(levels.get(item))
-					? "많이 아쉬웠어요" : levels.get(item));
+			for (String item : answers) {
+				String value = levels.get(item);
+				if (value != null) lv.put(item, ComplaintLevels.normalize(mode,item,value));
+			}
 		this.levels = Collections.unmodifiableMap(lv);
 		this.text = text == null ? "" : text.trim();
 	}
@@ -63,7 +65,7 @@ class Experience {
 	boolean hasAllLevels() {
 		if (isGood() || isForgot()) return true;
 		for (String item : answers)
-			if (!ComplaintLevels.isValid(item, levels.get(item))) return false;
+			if (!ComplaintLevels.isValid(mode,item, levels.get(item))) return false;
 		return true;
 	}
 

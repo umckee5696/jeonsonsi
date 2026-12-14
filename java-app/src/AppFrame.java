@@ -107,7 +107,7 @@ public class AppFrame extends JFrame {
 		cards.add(mapScreen, "map");
 		cards.add(spiritScreen.withEffects(), "spirit");
 		cards.add(voicesScreen, "voices");
-		state.addListener(() -> statusBar.setNote(state.isDemo() ? state.isVerifyOk() ? "시연 모드" : "시연 · 인증 실패" : null));
+		state.addListener(() -> statusBar.setNote(state.isDemo() ? "시연 모드" : null));
 		showScreen(state.getUser() == null ? "login" : needsSchool() ? "school" : "list");
 		doneSound.play();
 	}
@@ -263,10 +263,8 @@ public class AppFrame extends JFrame {
 			showToast(reason);
 			return;
 		}
-		ExperienceDialog form = new ExperienceDialog(this,state,r,mode);
-		if (!form.verifyVisit()) return;
-		editor = form;
-		cards.add(form, "experience");
+		editor = new ExperienceDialog(this, state, r, mode);
+		cards.add(editor, "experience");
 		cardLayout.show(cards, "experience");
 		navBar.demo.setVisible(false);
 	}
