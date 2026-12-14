@@ -74,6 +74,11 @@ class AppState {
 		return LocalDate.now(SEOUL).plusDays(dayOffset);
 	}
 
+	// 지금 시각 (서울). 시연의 "다음 날"만큼 날짜를 미룬다
+	java.time.LocalDateTime now() {
+		return java.time.LocalDateTime.now(SEOUL).plusDays(dayOffset);
+	}
+
 	void addListener(Runnable r) {
 		listeners.add(r);
 	}

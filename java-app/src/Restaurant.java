@@ -14,6 +14,7 @@ class Restaurant {
 	private final String zone;        // 지도 구역 ID (지금은 Z1 하나)
 	private String address;           // 도로명 주소 (실제 자료에만 있다, 없으면 null)
 	private String link;              // 네이버 지도 주소 (없으면 null)
+	private BusinessHours hours;      // 영업시간 (hours.txt에 없으면 null, 영업 상태를 보여 주지 않는다)
 	private int analyzed;             // 분석한 외부 리뷰 수 (방문·배달 합계)
 	private final ArrayList<ExternalReview> reviews = new ArrayList<>();   // 불편을 언급한 리뷰 (최신순)
 
@@ -31,6 +32,8 @@ class Restaurant {
 	}
 
 	String getId() { return id; }
+	BusinessHours getHours() { return hours; }
+	void setHours(BusinessHours hours) { this.hours = hours; }
 	String getName() { return name; }
 	String getCategory() { return category; }
 

@@ -28,6 +28,9 @@ class ReviewLoadThread extends Thread {
 				samples = new ExperienceFile(AppPath.file("experiences.sample.txt")).load();
 				votes.loadOthers(AppPath.file("votes.sample.txt"));
 			}
+			// 영업시간: 자료 폴더의 hours.txt (없으면 영업 상태를 보여 주지 않는다)
+			java.util.Map<String, BusinessHours> hours = BusinessHours.load(real ? AppPath.file("real-data", "hours.txt") : AppPath.file("hours.txt"));
+			for (Restaurant r : list.getAll()) r.setHours(hours.get(r.getId()));
 			AppState state = new AppState(list, layout, samples, votes);   // 둘러보기로 시작
 			state.setRealData(real);
 			// 가상 식당 기록(S001…)이 실제 식당에 섞이지 않게 자료마다 기록 폴더를 나눈다
