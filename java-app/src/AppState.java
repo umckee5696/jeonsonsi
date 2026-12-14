@@ -224,6 +224,14 @@ class AppState {
 		loadPreset(count, xp);
 	}
 
+	void resetDemoShop(String id) throws IOException {
+		if (!demo) return;
+		List<Experience> next = new ArrayList<>(mine);
+		if (!next.removeIf(e -> e.getShopId().equals(id))) return;
+		int removed = mine.size() - next.size();
+		setRecords(next, Math.max(0, progress.getXp() - removed * ProgressService.XP_PER_REVIEW));
+	}
+
 	void endDemo() throws IOException {
 		if (!demo) return;
 		store.getFile().delete();

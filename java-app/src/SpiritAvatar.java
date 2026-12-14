@@ -5,6 +5,9 @@ import javax.swing.*;
 class SpiritAvatar extends JComponent {
 	private final AppState state;
 	private Hover hover;
+	private boolean floating;
+
+	void floatOnSky() { floating = true; }
 	private final SpiritStage displayed;
 
 	SpiritAvatar(AppState state, int size) {
@@ -32,6 +35,14 @@ class SpiritAvatar extends JComponent {
 		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 		int s = Math.min(getWidth(), getHeight());
+		if (floating) {
+			double zoom = 1 + (hover == null ? 0 : .045 * hover.value());
+			g2.translate((getWidth()-s*zoom)/2, (getHeight()-s*zoom)/2);
+			g2.scale(zoom,zoom);
+			SpiritMotion.draw(g2, displayed, 0, s, .8);
+			g2.dispose();
+			return;
+		}
 		g2.setPaint(new GradientPaint(0, 0, new Color(52, 50, 96), 0, s, new Color(30, 34, 66)));
 		g2.fillOval(0, 0, s - 1, s - 1);
 		g2.setClip(new java.awt.geom.Ellipse2D.Float(0, 0, s, s));

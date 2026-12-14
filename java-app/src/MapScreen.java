@@ -18,20 +18,18 @@ class MapScreen extends JPanel {
     private final Timer hintTimer=new Timer(4500,e->resetHint());
     private final JLabel count = Style.text("", 15, true, GOLD);
     private final JLabel nextLine = Style.text("", 12, false, DIM);
-    private final JLabel cardName = Style.text("", 16, true, LIGHT);
-    private final JLabel cardInfo = Style.text("", 12, false, DIM);
-    private final JLabel cardReview = Style.text("", 12, false, LIGHT);   // 이 가게 후기 한 줄 (내 후기가 있으면 내 것)
-    private final JLabel cardOpen = Style.text("", 12, true, LIGHT);      // 영업 상태 (영업 중 · 21:00까지)
-    private final Timer openTimer = new Timer(30_000, e -> updateOpen());  // 카드가 떠 있는 동안 30초마다 다시 계산
-    private static final int CARD_H = 104;
-    private final JPanel card = surface(new GridLayout(3,1));
+    private final JPanel card = surface(new BorderLayout());
+    private final JPanel rows = new JPanel(new GridLayout(0,1));
+    private static final int ROW_H = 84;   // 가게 한 줄 높이: 이름·영업 상태 / 후기 줄 / 업종·거리
+    private final Timer openTimer = new Timer(30_000, e -> { if (isShowing() && card.isVisible()) updateCard(); else ((Timer) e.getSource()).stop(); });   // 영업 상태를 30초마다 다시 계산
     private final JPanel tools = surface(new GridLayout(3,1));
     private final JLayeredPane stage = new JLayeredPane() {
         @Override public void doLayout() {
             int w=getWidth(), h=getHeight();
             map.setBounds(0,0,w,h);
-            card.setBounds(12,h-CARD_H-12,w-24,CARD_H);
-            tools.setBounds(w-52,h-(card.isVisible()?CARD_H+24:16)-120,40,120);
+            int ch=Math.min(Math.max(1,h-164), 12+Math.min(3,rows.getComponentCount())*ROW_H);
+            card.setBounds(12,h-ch-12,w-24,ch);
+            tools.setBounds(w-52,h-(card.isVisible()?ch+24:16)-120,40,120);
             map.setOverlayBounds(tools.getBounds(),card.isVisible()?card.getBounds():null);
         }
     };
@@ -77,7 +75,7 @@ class MapScreen extends JPanel {
         bar.setOpaque(false);
         bar.setBorder(new EmptyBorder(0,5,0,5));
         bar.add(icon("뒤로",()->app.goBack()),BorderLayout.WEST);
-        JLabel title=Style.text("빛으로 밝힌 대학가",17,true,LIGHT);
+        JLabel title=Style.text("정령의 지도",17,true,LIGHT);
         title.setHorizontalAlignment(SwingConstants.LEFT);
         bar.add(title);
         JButton info=icon("지도 안내",null);
@@ -300,34 +298,59 @@ class MapScreen extends JPanel {
 
     private void buildCard(){
         card.setBorder(new EmptyBorder(6,15,6,8));
-        JPanel top=new JPanel(new BorderLayout(4,0));
-        JPanel bottom=new JPanel(new BorderLayout(4,0));
-        top.setOpaque(false);
-        bottom.setOpaque(false);
-        // 윗줄: 가게 이름 + 영업 상태 + 닫기
-        JPanel nameRow=new JPanel();
-        nameRow.setLayout(new BoxLayout(nameRow,BoxLayout.X_AXIS));
-        nameRow.setOpaque(false);
-        nameRow.add(cardName);
-        nameRow.add(Box.createHorizontalStrut(8));
-        nameRow.add(cardOpen);
-        top.add(nameRow);
-        top.add(icon("닫기",()->map.select(null)),BorderLayout.EAST);
-        // 가운데 줄: 이 가게 후기 한 줄. 누르면 손님 후기 화면
-        JPanel middle=new JPanel(new BorderLayout(4,0));
-        middle.setOpaque(false);
-        middle.add(cardReview);
-        middle.add(cardLink("후기 보기",()->app.openVoices(map.getSelected())),BorderLayout.EAST);
-        bottom.add(cardInfo);
-        bottom.add(cardLink("상세 보기",()->app.openDetail(map.getSelected())),BorderLayout.EAST);
-        card.add(top);
-        card.add(middle);
-        card.add(bottom);
-        // 카드 여백을 눌렀을 때 뒤에 있는 가게가 선택되지 않게 한다.
+        rows.setOpaque(false);
+        JScrollPane scroll = new JScrollPane(rows);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(ROW_H);
+        card.add(scroll);
         card.addMouseListener(new java.awt.event.MouseAdapter(){});
     }
 
-    // 카드 오른쪽의 금색 글자 버튼 (가게가 골라져 있을 때만 동작)
+    // 가게 한 줄: 윗줄 이름 + 영업 상태 (+ 닫기), 가운데 후기 한 줄 + 후기 보기, 아랫줄 업종·거리 + 상세 보기.
+    // 내가 밝혔는지(게임 기록)는 가운데 줄에, 지금 문을 열었는지는 이름 옆에 따로 둬서 섞이지 않게 한다
+    private JPanel shopRow(Restaurant r, boolean first){
+        JPanel row=new JPanel(new GridLayout(3,1));
+        row.setPreferredSize(new Dimension(220,ROW_H));
+        row.setOpaque(false);
+        JPanel top=new JPanel(new BorderLayout(4,0));
+        JPanel middle=new JPanel(new BorderLayout(4,0));
+        JPanel bottom=new JPanel(new BorderLayout(4,0));
+        top.setOpaque(false);
+        middle.setOpaque(false);
+        bottom.setOpaque(false);
+
+        JPanel nameRow=new JPanel();
+        nameRow.setLayout(new BoxLayout(nameRow,BoxLayout.X_AXIS));
+        nameRow.setOpaque(false);
+        nameRow.add(Style.text(r.getName(), 15, true, LIGHT));
+        BusinessHours.Status open=r.getHours()==null?null:r.getHours().statusAt(state.now());
+        if(open!=null){
+            nameRow.add(Box.createHorizontalStrut(8));
+            nameRow.add(Style.text("● "+open.state.label+(open.detail.isEmpty()?"":" · "+open.detail),12,true,open.state.color));
+        }
+        top.add(nameRow);
+        if(first) top.add(icon("닫기",()->map.select(null)),BorderLayout.EAST);
+
+        middle.add(Style.text(reviewLine(r),12,false,LIGHT));
+        middle.add(cardLink("후기 보기",()->app.openVoices(r)),BorderLayout.EAST);
+
+        ProgressService p=state.progress();
+        int deliveries=p.deliveryCount(r.getId());
+        String info=r.getCategoryLabel()+" · "+r.getDistance()+"m";
+        if(!p.isLit(r.getId()) && deliveries>0)info+=" · 배달 "+deliveries+"/"+ProgressService.DELIVERY_TO_LIGHT+"번이면 밝혀져요";
+        bottom.add(Style.text(info,12,false,DIM));
+        bottom.add(cardLink("상세 보기",()->app.openDetail(r)),BorderLayout.EAST);
+        row.add(top);
+        row.add(middle);
+        row.add(bottom);
+        return row;
+    }
+
+    // 카드 오른쪽의 금색 글자 버튼
     private JButton cardLink(String text,Runnable action){
         JButton b=new MotionButton(text);
         b.setForeground(GOLD);
@@ -335,8 +358,23 @@ class MapScreen extends JPanel {
         b.setBorder(new EmptyBorder(0,4,0,4));
         b.setContentAreaFilled(false);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.addActionListener(e->{if(map.getSelected()!=null)action.run();});
+        b.addActionListener(e->action.run());
         return b;
+    }
+
+    // 후기 한 줄: 내가 밝힌 가게면 "내가 밝힌 가게 · 최근 후기", 후기만 있으면 "내 후기 · …", 없으면 손님 후기 요약
+    private String reviewLine(Restaurant r){
+        Experience latest=null;
+        for(Experience e:state.getMine())
+            if(e.getShopId().equals(r.getId()) && (latest==null || e.getDate().isAfter(latest.getDate()))) latest=e;
+        if(latest!=null){
+            String date=latest.getDate().getMonthValue()+"."+latest.getDate().getDayOfMonth();
+            String head=state.progress().isLit(r.getId())?"내가 밝힌 가게":"내 후기";
+            return head+" · "+date+" "+latest.getMode().getLabel()+" · "+latest.answerText();
+        }
+        ShopVoices v=state.voicesOf(r.getId());
+        if(v.getValid()==0)return "아직 손님 후기가 없어요";
+        return "손님 후기 "+v.getValid()+"건 · 다 좋았어요 "+v.getGood()+" · 불편 "+v.getBad();
     }
 
     private static JPanel surface(LayoutManager layout){
@@ -424,49 +462,14 @@ class MapScreen extends JPanel {
     }
 
     private void updateCard(){
-        Restaurant r=map.getSelected();
-        card.setVisible(r!=null);
+        rows.removeAll();
+        for (Restaurant shop : map.choices()) rows.add(shopRow(shop, rows.getComponentCount()==0));
+        ((JViewport)rows.getParent()).setViewPosition(new Point());
+        card.setVisible(!map.choices().isEmpty());
+        if(card.isVisible() && isShowing())openTimer.start(); else openTimer.stop();
+        rows.revalidate();
         stage.revalidate();
         stage.repaint();
-        if(r==null){openTimer.stop();return;}
-        updateOpen();
-        if(isShowing())openTimer.start();
-        // 아랫줄은 가게 정보만. 내가 밝혔는지(게임 기록)는 가운데 후기 줄에, 영업 여부는 이름 옆에 따로 둔다
-        ProgressService p=state.progress();
-        int deliveries=p.deliveryCount(r.getId());
-        String info=r.getCategoryLabel()+" · "+r.getDistance()+"m";
-        if(!p.isLit(r.getId()) && deliveries>0)info+=" · 배달 "+deliveries+"/"+ProgressService.DELIVERY_TO_LIGHT+"번이면 밝혀져요";
-        cardName.setText(r.getName());
-        cardInfo.setText(info);
-        cardReview.setText(reviewLine(r));
-    }
-
-    // 영업 상태: 색 점 + 상태 + 시각 (영업시간 자료가 없는 가게는 비워 둔다)
-    private void updateOpen(){
-        Restaurant r=map.getSelected();
-        if(r==null || r.getHours()==null || !isShowing()){
-            cardOpen.setText("");
-            if(r==null || !isShowing())openTimer.stop();
-            return;
-        }
-        BusinessHours.Status st=r.getHours().statusAt(state.now());
-        cardOpen.setForeground(st.state.color);
-        cardOpen.setText("● "+st.state.label+(st.detail.isEmpty()?"":" · "+st.detail));
-    }
-
-    // 카드 가운데 줄: 내가 밝힌 가게면 "내가 밝힌 가게 · 최근 후기", 후기만 있으면 "내 후기 · …", 없으면 손님 후기 요약
-    private String reviewLine(Restaurant r){
-        Experience latest=null;
-        for(Experience e:state.getMine())
-            if(e.getShopId().equals(r.getId()) && (latest==null || e.getDate().isAfter(latest.getDate()))) latest=e;
-        if(latest!=null){
-            String date=latest.getDate().getMonthValue()+"."+latest.getDate().getDayOfMonth();
-            String head=state.progress().isLit(r.getId())?"내가 밝힌 가게":"내 후기";
-            return head+" · "+date+" "+latest.getMode().getLabel()+" · "+latest.answerText();
-        }
-        ShopVoices v=state.voicesOf(r.getId());
-        if(v.getValid()==0)return "아직 손님 후기가 없어요";
-        return "손님 후기 "+v.getValid()+"건 · 다 좋았어요 "+v.getGood()+" · 불편 "+v.getBad();
     }
 
 	void enter(Restaurant focus) {
@@ -499,10 +502,8 @@ class MapScreen extends JPanel {
 	void playLighting(Restaurant shop, ProgressService.Change change) {
 		reveal(change.stageAfter, () -> {
 			map.select(shop);
-			StringBuilder s = new StringBuilder(shop.getName() + "에 불이 켜졌어요 · 경험치 +" + ProgressService.XP_PER_REVIEW);
-			if (change.stageUp()) s.append("\n정령이 ").append(change.stageAfter.getTitle()).append("(으)로 자랐어요");
-			if (change.milestone != null) s.append("\n").append(change.milestone.getText());
-			app.showToast(s.toString());
+			app.showGain(change.xpAfter - ProgressService.XP_PER_REVIEW,
+					shop.getName() + "에 불이 켜졌어요" + (change.milestone == null ? "" : "\n" + change.milestone.getText()));
 			updateCard();
 		});
 	}

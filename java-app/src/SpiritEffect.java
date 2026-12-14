@@ -10,6 +10,13 @@ final class SpiritEffect {
     private final int[] pixels=((DataBufferInt)veil.getRaster().getDataBuffer()).getData();
     private final float[] pathLight=new float[W*H];
     private final boolean solar;
+    private WalkScene noonScene;
+    private int visibleCount;
+
+    void reflectOn(WalkScene scene,int count){
+        noonScene=scene;
+        visibleCount=count;
+    }
     private final BufferedImage band;
     private final DeepSky skyField;
     private final float[] arrival=new float[W*H];
@@ -45,7 +52,10 @@ final class SpiritEffect {
             Point a=road.get(j-1),b=road.get(j);
             route[i]=new Point2D.Double(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u);
         }
-        skyField=stage==SpiritStage.GALAXY_GLOW?new DeepSky(route[SAMPLES]):null;
+        skyField=switch(stage){
+            case GALAXY, GALAXY_GLOW -> new DeepSky(route[SAMPLES],stage==SpiritStage.GALAXY_GLOW);
+            default -> null;
+        };
         // 모든 정령이 같은 속도로 길을 밝힌다. 경로에서 멀수록 어둠을 더 남긴다.
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             double nearest=Double.POSITIVE_INFINITY;
@@ -101,6 +111,12 @@ final class SpiritEffect {
             float rise=(float)smooth(age/.035);
             float pulse=rise*(float)(1-smooth((age-.035)/.085));
             WalkScene.shopLamp(g,p,true,rise,pulse);
+            if(stage==SpiritStage.SUN_WAVE && age<.085){
+                double f=smooth(age/.085);
+                double shine=Math.sin(Math.PI*f);
+                NeighborhoodMapPanel.glow(g,p.x,p.y-5,30,new Color(255,195,91),(float)(.44*shine));
+                spark(g,p.x-8+16*f,p.y-7,11*shine,new Color(255,247,197));
+            }
         }
     }
 
@@ -113,19 +129,34 @@ final class SpiritEffect {
         return new Point2D.Double(a.x+(b.x-a.x)*(f-i),a.y+(b.y-a.y)*(f-i));
     }
 
+    void prepareFinale(double scale){
+        if(stage==SpiritStage.GALAXY_GLOW)skyField.prepare(scale);
+    }
+
+    void stopFinale(){
+        if(stage==SpiritStage.GALAXY_GLOW)skyField.stopped=true;
+    }
+
     void paint(Graphics2D target,double t){
         if(t>=1)return;
         double dusk=1-smooth((t-START-TRAVEL)/.115);
-        for(int i=0;i<pixels.length;i++){
-            double age=t-arrival[i];
-            double exposed=pathLight[i]*smooth(age/.075);
-            int shade=(int)(249*dusk*(1-exposed));
-            pixels[i]=(shade<<24)|0x03060e;
-        }
         Graphics2D g=(Graphics2D)target.create();
-        g.drawImage(veil,0,0,1000,1600,null);
+        if(dusk>0){
+            for(int i=0;i<pixels.length;i++){
+                double age=t-arrival[i];
+                double exposed=pathLight[i]*smooth(age/.075);
+                int shade=(int)(249*dusk*(1-exposed));
+                pixels[i]=(shade<<24)|0x03060e;
+            }
+            g.drawImage(veil,0,0,1000,1600,null);
+            if(stage==SpiritStage.GALAXY) nightStars(g,t);
+        }
         if(!solar)sendLight(g,t);
         if(skyField!=null)skyField.paint(g,t-START-TRAVEL);
+        if(stage==SpiritStage.SUN_WAVE && noonScene!=null){
+            double alpha=smooth(t/.13)*(1-smooth((t-START-TRAVEL-.11)/.16));
+            if(alpha>0) noonScene.reflectSun(g,at((t-START)/TRAVEL),t*3.5,visibleCount,alpha);
+        }
         lightShops(g,t);
         if(stage==SpiritStage.GALAXY_GLOW) constellations(g,t,false);
         double fade=smooth(t/.13)*(1-smooth((t-.76)/.21));
@@ -136,7 +167,10 @@ final class SpiritEffect {
         boolean luminous=stage==SpiritStage.GALAXY_GLOW;
         if(stage==SpiritStage.GALAXY) galaxyTrail(g,p,u,t);
         if(luminous) softGalaxyTrail(g,u,t,fade);
-        int strands=stage==SpiritStage.SUN_WAVE || galaxy?0:1;
+        boolean ribbon=solar || stage==SpiritStage.MOON;
+        if(solar) sunlightTrail(g,t);
+        else if(ribbon) moonTrail(g,t);
+        int strands=ribbon || galaxy?0:1;
         int samples=48;
         for(int k=0;k<strands;k++){
             Color c=color;
@@ -154,20 +188,9 @@ final class SpiritEffect {
             }
         }
         if(stage==SpiritStage.LANTERN) lanterns(g,t);
-        if(stage==SpiritStage.MOON || luminous) stardust(g,t,luminous);
+        if(stage==SpiritStage.STAR) routeStars(g,t);
+        if(luminous) galaxyDust(g,t);
         if(stage==SpiritStage.MOON) moon(g,p,t);
-        if(stage==SpiritStage.STAR || stage==SpiritStage.MOON || galaxy){
-            int meteors=luminous?0:Math.min(13,lights.size());
-            for(int i=0;i<meteors;i++){
-                Light goal=lights.get(i*(lights.size()-1)/Math.max(1,meteors-1));
-                double f=unit(1+(t-goal.start-.035)/.16);
-                if(f<=0 || f>=1)continue;
-                double x=goal.shop.x+(1-f)*140,y=goal.shop.y-(1-f)*287;
-                g.setPaint(new GradientPaint((float)x,(float)y,Color.WHITE,(float)x+66,(float)y-135,new Color(120,207,255,0)));
-                g.setStroke(new BasicStroke(5,1,1));g.draw(new Line2D.Double(x,y,x+66,y-135));
-                spark(g,x,y,18*Math.sin(f*Math.PI),color);
-            }
-        }
         if(galaxy){
             milkyWay(g,p,t,luminous,false);
             fade=1-smooth((t-(luminous?.91:.85))/(luminous?.09:.14));
@@ -179,7 +202,6 @@ final class SpiritEffect {
         double orbitFade=galaxy?smooth((t-START-TRAVEL)/.06):0;
         NeighborhoodMapPanel.glow(g,p.x,p.y,solar?93:166-62*orbitFade,color,
                 solar?.54f:(float)(.82-.57*orbitFade));
-        if(stage==SpiritStage.SUN_WAVE) sunGlint(g,p,t,u);
 
         SpiritImages.draw(g,stage,p.x-size/2,p.y-size/2,size,1);
 
@@ -205,16 +227,102 @@ final class SpiritEffect {
     }
 
     private void moon(Graphics2D g,Point2D.Double p,double t){
-        double cx=p.x+114, cy=p.y-80+15*Math.sin(t*13);
+        double elapsed=t-START-TRAVEL;
+        if(elapsed<=0)return;
+        double rise=smooth(elapsed/.065);
+        g=(Graphics2D)g.create();
+        g.setComposite(AlphaComposite.SrcOver.derive((float)(rise*(1-smooth((elapsed-.16)/.13)))));
+        double cx=p.x+114,cy=p.y-80+24*(1-rise);
         NeighborhoodMapPanel.glow(g,cx,cy,160,color,.58f);
         Area crescent=new Area(new Ellipse2D.Double(cx-76,cy-76,152,152));
         crescent.subtract(new Area(new Ellipse2D.Double(cx-41,cy-94,139,139)));
         g.setPaint(new GradientPaint((float)cx,(float)cy-76,Color.WHITE,(float)cx,(float)cy+76,new Color(255,220,147)));
         g.fill(crescent);
-        for(int i=0;i<7;i++){
-            double a=t*4+i*2.4,r=110+16*i;
-            spark(g,p.x+r*Math.cos(a),p.y+r*.8*Math.sin(a),
-                10+12*(.5+.5*Math.sin(i*5+t*19)),new Color(255,221,152));
+        // 도착 후 별무리는 초승달과 별개로 정령을 중심으로 돈다.
+        for(int i=0;i<17;i++){
+            double f=smooth((elapsed-.042-.006*(i%9))/.062);
+            if(f<=0)continue;
+            double a=i*2.4+elapsed*4;
+            double r=(110+((i*37)%76))*(.84+.16*f);
+            double size=(i%4==0?19:9)*f*(.83+.17*Math.sin(t*44+i*2));
+            spark(g,p.x+r*Math.cos(a),p.y+.81*r*Math.sin(a),size,
+                    i%4==0?new Color(255,225,154):new Color(204,221,255));
+        }
+        g.dispose();
+    }
+
+    // 길의 접선에 수직인 방향으로 빛의 결을 펼친다. 도착하면 남은 꼬리도 정령 쪽으로 걷힌다.
+    private void sunlightTrail(Graphics2D g,double t){
+        boolean noon=stage==SpiritStage.SUN_WAVE;
+        double duration=noon?.155:.125;
+        double elapsed=t-START;
+        if(elapsed<=0 || elapsed>=TRAVEL+duration)return;
+        Color amber=new Color(255,155,46), ivory=new Color(255,240,165);
+        for(int i=0;i<=56;i++){
+            double age=i/56.;
+            double v=(elapsed-duration*age)/TRAVEL;
+            if(v<0)break;
+            if(v>1)continue;
+            var p=at(v);
+            double intensity=(1-smooth(age))*smooth(v/.045);
+            double width=(noon?58:45)*(1-.47*age);
+            NeighborhoodMapPanel.glow(g,p.x,p.y,width,amber,(float)(intensity*.16));
+            NeighborhoodMapPanel.glow(g,p.x,p.y,width*.42,ivory,(float)(intensity*.32));
+        }
+    }
+
+    private void moonTrail(Graphics2D g,double t){
+        double duration=.108;
+        double travel=t-START;
+        if(travel<=0 || travel>=TRAVEL+duration)return;
+        double head=unit(travel/TRAVEL);
+        double length=Math.min(head,(TRAVEL+duration-travel)/TRAVEL);
+        length=Math.min(length,duration/TRAVEL);
+        double fade=smooth(length/.10);
+        Color halo=new Color(141,167,255);
+        Color[] colors={new Color(206,243,255),new Color(209,191,255)};
+        int strands=colors.length;
+        int steps=84;
+        double[] x=new double[steps+1],y=new double[steps+1],nx=new double[steps+1],ny=new double[steps+1];
+        for(int i=0;i<=steps;i++){
+            double f=i/(double)steps,v=head-length*f;
+            var p=at(v);
+            var a=at(v-.024);
+            var b=at(v+.024);
+            double d=Math.max(1,a.distance(b));
+            nx[i]=(a.y-b.y)/d;
+            ny[i]=(b.x-a.x)/d;
+            x[i]=(a.x+4*p.x+b.x)/6;
+            y[i]=(a.y+4*p.y+b.y)/6;
+            if(i%2==0)NeighborhoodMapPanel.glow(g,x[i],y[i],42*(1-.5*f),halo,
+                    (float)(fade*(1-smooth(f))*.30));
+        }
+        for(int k=strands-1;k>=0;k--){
+            Path2D ribbon=new Path2D.Double();
+            Path2D filament=new Path2D.Double();
+            for(int j=0;j<=2*steps;j++){
+                int i=j<=steps?j:2*steps-j;
+                double f=i/(double)steps;
+                double envelope=Math.sin(Math.PI*f);
+                double phase=7*f-t*17;
+                double drift=32*envelope*Math.sin(phase+k*Math.PI);
+                double width=(1-f)*fade*5;
+                double gleam=.5+.5*Math.cos(11*f+t*28+k*2);
+                double edge=drift+(j<=steps?1:-1)*width*(.6+.7*gleam);
+                double core=drift+(j<=steps?1:-1)*width*(.12+.28*gleam);
+                if(j==0){
+                    ribbon.moveTo(x[i]+nx[i]*edge,y[i]+ny[i]*edge);
+                    filament.moveTo(x[i]+nx[i]*core,y[i]+ny[i]*core);
+                }else{
+                    ribbon.lineTo(x[i]+nx[i]*edge,y[i]+ny[i]*edge);
+                    filament.lineTo(x[i]+nx[i]*core,y[i]+ny[i]*core);
+                }
+            }
+            Color c=colors[k];
+            g.setColor(new Color(c.getRed(),c.getGreen(),c.getBlue(),(int)(170*fade)));
+            g.fill(ribbon);
+            g.setColor(new Color(255,255,245,(int)(225*fade)));
+            g.fill(filament);
         }
     }
 
@@ -295,20 +403,56 @@ final class SpiritEffect {
         }
     }
 
-    private void stardust(Graphics2D g,double t,boolean galaxy){
-        int count=galaxy?48:38;
-        for(int i=0;i<count;i++){
+    // 별빛은 정령이 지나간 길을 따라 피었다가 사라진다. 가게 수와 무관하다.
+    private void routeStars(Graphics2D g,double t){
+        for(int i=0;i<32;i++){
+            double position=(i+.28*Math.sin(i*2.4))/31;
+            double age=(t-START-TRAVEL*position)/.145;
+            if(age<=0 || age>=1)continue;
+            var point=at(position);
+            double side=(i%2==0?1:-1)*(14+19*Math.sin(i*1.7));
+            double x=point.x+side*smooth(age*2);
+            double y=point.y-18*age;
+            double size=(i%3==0?18:10)*Math.sin(Math.PI*age);
+            spark(g,x,y,size,i%3==0?new Color(255,224,153):color);
+        }
+        for(Light light:lights){
+            double age=(t-light.start)/.095;
+            if(age<=0)break;
+            if(age<1)spark(g,light.shop.x,light.shop.y-6,15*Math.sin(Math.PI*age),color);
+        }
+    }
+
+    // 일반 은하는 별의 위치를 고정하고, 길이 밝혀진 자리부터 별을 지운다.
+    private void nightStars(Graphics2D g,double t){
+        double rise=smooth(t/.13);
+        for(int i=0;i<145;i++){
+            int x=10+(i*613+i*i*7)%980;
+            int y=12+(i*937+i*i*11)%1576;
+            double darkness=(pixels[(y/4)*W+x/4]>>>24)/255.;
+            double twinkle=.5+.5*Math.sin(i*2.39+t*(11+i%14));
+            double light=rise*darkness*darkness*(.24+.76*twinkle);
+            if(light<.035)continue;
+            if(i%9==0){
+                g.setComposite(AlphaComposite.SrcOver.derive((float)(light*.82)));
+                spark(g,x,y,6+5*twinkle,color);
+                g.setComposite(AlphaComposite.SrcOver);
+            }else{
+                double radius=1.4+1.5*twinkle;
+                g.setColor(new Color(215,222,255,(int)(210*light)));
+                g.fill(new Ellipse2D.Double(x-radius,y-radius,2*radius,2*radius));
+            }
+        }
+    }
+
+    private void galaxyDust(Graphics2D g,double t){
+        for(int i=0;i<48;i++){
             double f=unit((t-.10-(i*37%101)*.005)/.36);
             if(f<=0 || f>=1)continue;
-            double x=42+i*613%910,y=80+i*307%1450-80*f;
-            if(galaxy){
-                double a=i*2.4+t*3.7;
-                double r=(100+i*131%710)*(1-smooth((t-.51)/.21));
-                x=500+Math.cos(a)*r*.66;
-                y=800+Math.sin(a)*r;
-            }
-            double size=(stage==SpiritStage.GALAXY_GLOW?5:i%4==0?18:8)*Math.sin(f*Math.PI);
-            spark(g,x,y,size,i%3==0?new Color(255,210,140):color);
+            double a=i*2.4+t*3.7;
+            double r=(100+i*131%710)*(1-smooth((t-.51)/.21));
+            double x=500+Math.cos(a)*r*.66,y=800+Math.sin(a)*r;
+            spark(g,x,y,5*Math.sin(f*Math.PI),i%3==0?new Color(255,210,140):color);
         }
     }
 
@@ -319,9 +463,18 @@ final class SpiritEffect {
 
         Graphics2D sky=(Graphics2D)g.create();
         sky.setComposite(AlphaComposite.SrcOver.derive((float)(blue*.68)));
-        sky.setPaint(new LinearGradientPaint(0,0,0,1600,new float[]{0,.5f,.84f,1},
-            new Color[]{new Color(31,137,255),new Color(103,201,255,215),
-                new Color(255,234,176,151),new Color(255,171,91,55)}));
+        if(stage==SpiritStage.SUN_WAVE){
+            // 정령에서 가장 먼 모서리까지 하늘빛이 부드럽게 번진다.
+            double edge=Math.hypot(Math.max(p.x,1000-p.x),Math.max(p.y,1600-p.y));
+            float radius=(float)(110+edge*1.55*smooth(elapsed/.11));
+            sky.setPaint(new RadialGradientPaint(p,radius,new float[]{0,.15f,.55f,.8f,1},
+                new Color[]{new Color(255,236,177),new Color(114,211,255),
+                    new Color(60,168,255,225),new Color(99,185,255,155),new Color(99,185,255,0)}));
+        }else{
+            sky.setPaint(new LinearGradientPaint(0,0,0,1600,new float[]{0,.5f,.84f,1},
+                new Color[]{new Color(31,137,255),new Color(103,201,255,215),
+                    new Color(255,234,176,151),new Color(255,171,91,55)}));
+        }
         sky.fillRect(0,0,1000,1600);
         sky.dispose();
         // 역에 도착한 뒤에만 짧게 펼치고, 길이는 유지한 채 밝기만 낮춘다.
@@ -350,38 +503,6 @@ final class SpiritEffect {
             }
             ray.dispose();
         }
-    }
-
-    // 정령이 통과한 도로에만 따뜻한 반사광을 남긴다.
-    private void sunGlint(Graphics2D target,Point2D.Double p,double t,double u){
-        double strength=smooth(t/.15)*(1-smooth((t-START-TRAVEL)/.14));
-        if(strength<=0)return;
-        Graphics2D g=(Graphics2D)target.create();
-        g.setComposite(AlphaComposite.SrcOver.derive((float)strength));
-        double length=Math.min(u,.17);
-        if(length>0){
-            Path2D road=new Path2D.Double();
-            road.moveTo(p.x,p.y);
-            Point2D.Double end=p;
-            for(int i=1;i<=24;i++){
-                end=at(u-length*i/24);
-                road.lineTo(end.x,end.y);
-            }
-            g.setPaint(new GradientPaint(p,new Color(255,201,103,42),end,new Color(255,148,56,0)));
-            for(int i=1;i<=8;i++){
-                g.setStroke(new BasicStroke(i*12,1,1));
-                g.draw(road);
-            }
-        }
-        g.translate(p.x,p.y);
-        double gleam=.5+.5*Math.cos(19*t);
-        NeighborhoodMapPanel.glow(g,0,0,154,new Color(255,185,76),.46f);
-        g.rotate(-.12);
-        g.scale(1,.085);
-        NeighborhoodMapPanel.glow(g,0,0,142+78*gleam,new Color(255,235,164),.82f);
-        g.scale(1,.19);
-        NeighborhoodMapPanel.glow(g,0,0,184+68*gleam,Color.WHITE,.92f);
-        g.dispose();
     }
 
     // 불씨가 정령에서 가게로 이동한다.
@@ -427,43 +548,124 @@ final class SpiritEffect {
         g.dispose();
     }
 
-    // 별의 자리는 고정하고 밝기와 반짝이는 주기만 별마다 다르게 한다.
+    // 두 은하 모두 정령에서 별이 퍼지고, 빛나는 은하만 화면 전체에 별이 남는다.
     private static final class DeepSky {
         private record Star(double x,double y,double radius,double delay,double speed,double phase,Color tint){}
-        private final Star[] stars=new Star[1050];
+        private final Star[] stars;
+        private final boolean wide;
+        private final double cx,cy,far;
         private static final Color[] TINTS={new Color(174,206,255),new Color(238,245,255),
                 new Color(199,186,255),new Color(255,225,174)};
 
-        DeepSky(Point2D.Double station){
+        private static final int FRAMES=68;
+        private volatile boolean stopped;
+        private volatile int current;
+        private java.util.concurrent.atomic.AtomicReferenceArray<BufferedImage> frames;
+
+        // 마지막 1.12초의 별빛만 별도 작업에서 준비한다. 16장까지만 앞서 그린다.
+        void prepare(double scale){
+            int width=Math.max(300,Math.min(750,(int)Math.round(1000*scale)));
+            int height=(int)Math.round(width*1.6);
+            frames=new java.util.concurrent.atomic.AtomicReferenceArray<>(FRAMES+1);
+            Thread worker=new Thread(()->{
+                for(int i=1;i<=FRAMES && !stopped;i++){
+                    while(i>current+16 && !stopped)
+                        java.util.concurrent.locks.LockSupport.parkNanos(4_000_000);
+                    if(stopped)return;
+                    if(i<current)continue;
+                    BufferedImage image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB_PRE);
+                    Graphics2D g=image.createGraphics();
+                    g.scale(width/1000.,height/1600.);
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                    render(g,.32*i/FRAMES);
+                    g.dispose();
+                    frames.set(i,image);
+                }
+            },"galaxy-sky");
+            worker.setDaemon(true);
+            worker.start();
+        }
+
+        void paint(Graphics2D target,double elapsed){
+            if(elapsed<=0 || elapsed>=.32)return;
+            if(frames!=null){
+                int index=Math.max(1,(int)Math.round(elapsed*FRAMES/.32));
+                for(int i=current;i<index;i++)frames.set(i,null);
+                current=index;
+                BufferedImage frame=frames.get(index);
+                if(frame!=null){
+                    Graphics2D layer=(Graphics2D)target.create();
+                    if(Math.abs(layer.getTransform().getScaleX()*1000-frame.getWidth())<1)
+                        layer.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    layer.drawImage(frame,0,0,1000,1600,null);
+                    layer.dispose();
+                    return;
+                }
+            }
+            render(target,elapsed);
+        }
+
+        DeepSky(Point2D.Double station,boolean wide){
+            this.wide=wide;
+            stars=new Star[wide?1050:16];
+            int rays=wide?64:stars.length;
             var rng=new java.util.Random(562);
-            double cx=station.x,cy=station.y+6;
-            double far=Math.hypot(Math.max(cx,1000-cx),Math.max(cy,1600-cy));
+            cx=station.x; cy=station.y;
+            far=wide?Math.hypot(Math.max(cx,1000-cx),Math.max(cy,1600-cy)):212;
             for(int i=0;i<stars.length;i++){
                 double x=rng.nextDouble()*1000,y=rng.nextDouble()*1600;
+                // 역이 좌상단에 있으므로 화면 면적 대신 방향을 균등하게 나눈다.
+                if(i<rays){
+                    double angle=2*Math.PI*(i+.15+.7*rng.nextDouble())/rays;
+                    double dx=Math.cos(angle),dy=Math.sin(angle);
+                    double edge=Math.min((dx>0?1000-cx:-cx)/dx,(dy>0?1600-cy:-cy)/dy);
+                    double reach=wide?edge*(.44+.5*rng.nextDouble()):Math.min(edge*.92,132+80*rng.nextDouble());
+                    x=cx+dx*reach;
+                    y=cy+dy*reach;
+                }
                 double distance=Math.hypot(x-cx,y-cy);
-                double radius=i<64?6+8*rng.nextDouble():.9+2.5*Math.pow(rng.nextDouble(),3);
+                double radius=i<rays?6+(wide?8:4)*rng.nextDouble():.9+2.5*Math.pow(rng.nextDouble(),3);
                 stars[i]=new Star(x,y,radius,.123*distance/far+.024*rng.nextDouble(),
                         29+42*rng.nextDouble(),rng.nextDouble()*Math.PI*2,
                         TINTS[rng.nextInt(10)==0?3:rng.nextInt(3)]);
             }
         }
 
-        void paint(Graphics2D target,double elapsed){
+        void render(Graphics2D target,double elapsed){
             if(elapsed<=0 || elapsed>=.32)return;
             Graphics2D g=(Graphics2D)target.create();
             double fade=1-smooth((elapsed-.225)/.095);
-            g.setColor(new Color(3,7,29,(int)(85*smooth(elapsed/.16)*fade)));
-            g.fillRect(0,0,1000,1600);
+            double spread=1-Math.pow(1-unit(elapsed/.19),2);
+            double bloom=smooth(elapsed/.066)*(1-smooth((elapsed-.10)/.19));
+            if(!wide){
+                NeighborhoodMapPanel.glow(g,cx,cy,85+168*spread,new Color(189,195,255),(float)(.47*bloom));
+            }else{
+                NeighborhoodMapPanel.glow(g,cx,cy,125+far*1.32*spread,new Color(162,195,255),(float)(.46*bloom));
+                NeighborhoodMapPanel.glow(g,cx,cy,310+180*spread,new Color(255,242,218),(float)(.52*bloom));
+            }
             for(Star star:stars){
-                double age=elapsed-star.delay;
+                boolean moving=star.radius>5;
+                double age=elapsed-(moving?.018*star.phase/(2*Math.PI):star.delay);
                 if(age<=0)continue;
                 double pulse=.5+.5*Math.sin(age*star.speed+star.phase);
                 double shine=pulse*pulse;
                 double alpha=smooth(age/.043)*fade*(.24+.76*shine);
                 double r=star.radius*(.66+.34*shine);
-                if(star.radius>5){
-                    g.setComposite(AlphaComposite.SrcOver.derive((float)alpha));
-                    spark(g,star.x,star.y,r,star.tint);
+                if(moving){
+                    double f=unit(age/(.105+.63*star.delay));
+                    double travel=1-Math.pow(1-f,2);
+                    double dx=star.x-cx,dy=star.y-cy;
+                    double x=cx+dx*travel,y=cy+dy*travel;
+                    double tail=(wide?.085:0)*Math.sin(Math.PI*f);
+                    g.setComposite(AlphaComposite.SrcOver.derive((float)(fade*smooth(age/.025)
+                            *(.82+.18*shine)*(1-smooth((f-.7)/.3)) + alpha*smooth((f-.7)/.3))));
+                    if(tail>0){
+                        g.setPaint(new GradientPaint((float)x,(float)y,star.tint,
+                                (float)(x-dx*tail),(float)(y-dy*tail),new Color(175,194,255,0)));
+                        g.setStroke(new BasicStroke(2.2f,1,1));
+                        g.draw(new Line2D.Double(x,y,x-dx*tail,y-dy*tail));
+                    }
+                    spark(g,x,y,r*(1+.45*Math.sin(Math.PI*f)),star.tint);
                 }else{
                     g.setColor(new Color(star.tint.getRed(),star.tint.getGreen(),star.tint.getBlue(),(int)(255*alpha)));
                     g.fill(new Ellipse2D.Double(star.x-r,star.y-r,2*r,2*r));

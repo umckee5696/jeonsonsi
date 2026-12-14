@@ -305,6 +305,7 @@ final class WalkScene {
 
     SpiritEffect reveal(SpiritStage stage,Set<String> lit){
         SpiritEffect effect=reveal(stage);
+        if(stage==SpiritStage.SUN_WAVE) effect.reflectOn(this,lit.size());
         effect.schedule(shops.keySet().stream().filter(r->lit.contains(r.getId())).map(this::at).toList());
         return effect;
     }
@@ -332,6 +333,43 @@ final class WalkScene {
             glow(g,x-10,y+7,22,.45f);
             glow(g,x,y+22,27,.63f);
         }
+    }
+
+    // 정령과 가까운 시설만 반응한다. 지도 단계에서 아직 보이지 않는 시설은 건너뛴다.
+    void reflectSun(Graphics2D target,Point2D.Double sun,double time,int count,double alpha){
+        Graphics2D g=(Graphics2D)target.create();
+        g.setComposite(AlphaComposite.SrcOver.derive((float)alpha));
+        stream.sunlight(g,sun,time,count);
+        for(Site site:sites){
+            if(site.threshold>count)continue;
+            boolean tree;
+            switch(site.item){
+                case TREE,POPLAR,SHADE_TREE -> tree=true;
+                case HOUSE,VILLA,STORE,BOOKSHOP,APARTMENT,THEATER,BANK,GYM -> tree=false;
+                default -> {continue;}
+            }
+            Point p=site.point;
+            double dx=p.x-sun.x,dy=p.y-sun.y;
+            double dist=Math.hypot(dx,dy);
+            if(dist>=270)continue;
+            double power=(1+Math.cos(Math.PI*dist/270))*.5;
+            double w=site.size;
+            Graphics2D shadow=(Graphics2D)g.create();
+            shadow.translate(p.x,p.y+w*.31);
+            shadow.rotate(Math.atan2(dy*.55,dx));
+            double len=w*Math.min(.88,dist/175);
+            shadow.setPaint(new GradientPaint(0,0,new Color(1,6,16,(int)(185*power)),
+                    (float)(len+1),0,new Color(1,6,16,0)));
+            shadow.fill(new Ellipse2D.Double(-w*.09,-w*.14,len+w*.09,w*.28));
+            shadow.dispose();
+            if(tree)continue;
+            double x=p.x-w*.16*Math.tanh(dx/70),y=p.y+w*.085;
+            double shine=power*(.6+.4*Math.cos(time*12+p.x));
+            glow(g,x,y,w*.33,(float)(shine*.88));
+            g.setColor(new Color(255,246,195,(int)(225*shine)));
+            g.fill(new RoundRectangle2D.Double(x-w*.07,y-w*.055,w*.14,w*.11,3,3));
+        }
+        g.dispose();
     }
 
     void water(Graphics2D g,Set<String> lit,double time){

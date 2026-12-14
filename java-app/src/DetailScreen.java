@@ -17,6 +17,10 @@ public class DetailScreen extends JPanel {
 	private final JButton deliveryBtn = bottomButton(UseMode.DELIVERY.getButton());
 	private final JLabel bottomNote = Style.text(" ", 11, false, Style.SUB);
 	private Restaurant current;
+	private final JPanel bottom = new JPanel();
+	private final JPanel completed = new JPanel(new BorderLayout());
+	private final JLabel done = Style.text("", 13, true, Style.INK);
+	private java.time.LocalDate renderedDay;
 
 	DetailScreen(AppFrame app, AppState state) {
 		this.app = app;
@@ -31,7 +35,7 @@ public class DetailScreen extends JPanel {
 		back.setToolTipText("뒤로");
 		back.addActionListener(e -> app.goBack());
 		JButton map = Style.circleButton("map");
-		map.setToolTipText("빛으로 밝힌 대학가에서 보기");
+		map.setToolTipText("정령의 지도에서 보기");
 		map.addActionListener(e -> app.openMap(current));
 		detailTitle.setFont(Style.font(17, true));
 		detailTitle.setForeground(Style.INK);
@@ -48,7 +52,6 @@ public class DetailScreen extends JPanel {
 		add(scroller, BorderLayout.CENTER);
 
 		// 아래 고정 버튼 두 개 + 한 줄 안내
-		JPanel bottom = new JPanel();
 		bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
 		bottom.setBackground(Color.WHITE);
 		bottom.setBorder(new EmptyBorder(8, 16, 8, 16));
@@ -67,9 +70,47 @@ public class DetailScreen extends JPanel {
 		bottomWrap.setBackground(Color.WHITE);
 		bottomWrap.add(Style.divider(), BorderLayout.NORTH);
 		bottomWrap.add(bottom, BorderLayout.CENTER);
+		completed.setBackground(Color.WHITE);
+		completed.setBorder(new EmptyBorder(7, 18, 7, 16));
+		completed.add(done);
+		JButton replay = new MotionButton("다시 보기");
+		replay.setFont(Style.font(12, true));
+		replay.setForeground(Style.BRAND.darker());
+		replay.setContentAreaFilled(false);
+		replay.setBorder(new EmptyBorder(9, 8, 9, 4));
+		replay.setIcon(new Icon() {
+			public int getIconWidth() { return 18; }
+			public int getIconHeight() { return 18; }
+			public void paintIcon(Component c, Graphics g, int x, int y) {
+				Graphics2D pen = (Graphics2D)g.create();
+				pen.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				pen.setColor(c.getForeground());
+				pen.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				pen.drawArc(x+3,y+3,12,12,150,300);
+				pen.drawLine(x+9,y+3,x+12,y+1);
+				pen.drawLine(x+9,y+3,x+12,y+6);
+				pen.dispose();
+			}
+		});
+		replay.addActionListener(e -> {
+			if (state.progress().isLit(current.getId())) app.previewEffect(state.progress().getStage());
+			else app.showGain(Math.max(0, state.progress().getXp()-ProgressService.XP_PER_REVIEW));
+		});
+		completed.add(replay, BorderLayout.EAST);
+		bottomWrap.add(completed, BorderLayout.SOUTH);
 		add(bottomWrap, BorderLayout.SOUTH);
+		Timer dayCheck = new Timer(15000, e -> refreshDay());
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) { refreshDay(); dayCheck.start(); }
+			else dayCheck.stop();
+		});
 
 		state.addListener(() -> { if (current != null) render(false); });
+	}
+
+	private void refreshDay() {
+		if (current != null && !state.today().equals(renderedDay)) render(false);
 	}
 
 	void showRestaurant(Restaurant r) {
@@ -170,12 +211,16 @@ public class DetailScreen extends JPanel {
 		detailBox.add(Box.createVerticalStrut(10));
 
 		// 아래 버튼: 오늘 이미 남긴 가게면 막는다
-		String block = p.blockReason(r.getId(), state.today());
+		renderedDay = state.today();
+		String block = p.blockReason(r.getId(), renderedDay);
+		bottom.setVisible(block == null);
+		completed.setVisible(block != null);
+		done.setText("오늘 후기 작성 완료" + (p.isLit(r.getId()) ? " · 점등" : " · 배달 1/2"));
 		visitBtn.setEnabled(block == null);
 		deliveryBtn.setEnabled(block == null);
 		String status = p.isLit(r.getId()) ? "내 지도에 불 켜짐"
 				: p.deliveryCount(r.getId()) > 0 ? "배달 1/2 · 한 번 더 주문하면 점등" : "불 꺼짐 · 방문 1회 또는 배달 2회로 점등";
-		bottomNote.setText(block == null ? status : (p.isLit(r.getId()) ? "불 켜짐" : "배달 1/2") + " · 오늘 후기 작성 완료");
+		bottomNote.setText(status);
 
 		detailBox.revalidate();
 		detailBox.repaint();
@@ -244,6 +289,7 @@ public class DetailScreen extends JPanel {
 		head.addMouseListener(new MouseAdapter() {
 			@Override public void mouseClicked(MouseEvent e) {
 				body.setVisible(!body.isVisible());
+				DragScroll.revealOpened(head, body, body.isVisible());
 				arrow.setDir(body.isVisible() ? Chevron.Dir.UP : Chevron.Dir.DOWN);
 				c.revalidate();
 				c.repaint();

@@ -9,23 +9,27 @@ import javax.swing.border.EmptyBorder;
 // 전손시 리뷰 작성 창
 //  ① 모의 인증: 방문은 가게 50m 안, 배달은 주문 완료. 실패하면 아무것도 저장하지 않는다
 //  ② 오늘 어땠어요?: 맨 위 '다 좋았어요', 불편 항목 여러 개, 맨 아래 '기억 안 나요'.
-//     '다 좋았어요'나 '기억 안 나요'를 고르면 바로 저장한다
+//     '다 좋았어요'나 '기억 안 나요'를 고르면 자유 후기 단계로 이동한다
 //  ③ 고른 불편 항목마다 한 장씩 넘기며 얼마나 불편했는지 고른다. 골라야 다음으로 넘어간다
 // 저장에 실패하면 입력을 그대로 두고 다시 누르게 한다.
 // 제출 ID는 창을 열 때 한 번만 만들어서, 여러 번 눌러도 같은 제출이 두 번 저장되지 않는다
-class ExperienceDialog extends JDialog {
+class ExperienceDialog extends JPanel {
 	private static final Color ERROR = new Color(220, 60, 50);
 
 	private final AppState state;
 	private final Restaurant shop;
 	private final UseMode mode;
 	private final String submissionId = Experience.newId();
-	private ProgressService.Change result;          // 저장에 성공하면 채워진다 (취소면 null)
+	private final JDialog sheet;
+	private final AppFrame app;
+	private boolean verified;
+	private final JButton send = Chip.mainButton("완료하기");
+	private final JLabel sendStatus = Style.text(" ", 12, true, ERROR);
+	private final JButton back = Style.circleButton("back");
+	private final ReviewPages pages = new ReviewPages();
 	private boolean busy;                           // 저장하는 중
 
 	private final JPanel head = new JPanel(new BorderLayout());
-	private final CardLayout steps = new CardLayout();
-	private final JPanel stepBox = new JPanel(steps);
 	private final JLabel verifyStatus = Style.text(" ", 12, true, ERROR);
 	private final JButton verifyBtn = Chip.mainButton("확인하기");
 
@@ -40,34 +44,31 @@ class ExperienceDialog extends JDialog {
 	// ③ 정도 고르기 (항목마다 한 장)
 	private final List<String> picked = new ArrayList<>();               // 고른 불편 항목 (화면 순서)
 	private final Map<String, String> levels = new LinkedHashMap<>();    // 항목 → 고른 정도
-	private int page;                                                    // 지금 보는 항목 번호
+	private int page = -1;                                                    // 지금 보는 항목 번호
 	private final JPanel levelContent = column();
 	private final JLabel levelStatus = Style.text(" ", 12, true, ERROR);
-	private final JButton levelBack = Chip.subButton("이전");
+
 	private final JButton levelNext = Chip.mainButton("다음");
 
 	private final JButton cancelBtn = new MotionButton("취소");
 
 	ExperienceDialog(AppFrame owner, AppState state, Restaurant shop, UseMode mode) {
-		super(owner, mode.getButton(), true);
+		super(new BorderLayout(0,8));
+		app = owner;
 		this.state = state;
 		this.shop = shop;
 		this.mode = mode;
-		setUndecorated(true);
-		setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);   // 저장하는 중에는 닫히지 않게 직접 처리한다
-
-		RoundPanel root = new RoundPanel(Color.WHITE, 26, false);
-		root.setLayout(new BorderLayout());
-		root.setBorder(new EmptyBorder(16, 20, 16, 20));
-
-		head.setVisible(false);
+		setBackground(Color.WHITE);
+		setBorder(new EmptyBorder(6, 20, 16, 20));
 		head.setOpaque(false);
-		JPanel titles = new JPanel();
-		titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-		titles.setOpaque(false);
-		titles.add(Style.text(shop.getName(), 12, false, Style.SUB));
-		titles.add(Style.text(mode.getButton(), 18, true, Style.INK));
-		head.add(titles, BorderLayout.CENTER);
+		back.addActionListener(e -> previous());
+		head.add(back,BorderLayout.WEST);
+		JLabel title = Style.text(mode == UseMode.VISIT ? "방문 후기" : "배달 후기",17,true,Style.INK);
+		title.setHorizontalAlignment(SwingConstants.CENTER);
+		head.add(title);
+		cancelBtn.setPreferredSize(back.getPreferredSize());
+		cancelBtn.setMargin(new Insets(0,0,0,0));
+		cancelBtn.setBorder(null);
 		cancelBtn.setFont(Style.font(14, true));
 		cancelBtn.setForeground(Style.SUB);
 		cancelBtn.setBorderPainted(false);
@@ -76,53 +77,69 @@ class ExperienceDialog extends JDialog {
 		cancelBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		cancelBtn.addActionListener(e -> cancel());
 		head.add(cancelBtn, BorderLayout.EAST);
-		root.add(head, BorderLayout.NORTH);
+		JPanel top = new JPanel(new BorderLayout(0,10));
+		top.setOpaque(false);
+		top.add(head);
+		top.add(pages.progress, BorderLayout.SOUTH);
+		add(top,BorderLayout.NORTH);
+		pages.add(answerStep(),"answer");
+		pages.add(levelStep(),"level");
+		pages.add(commentStep(),"comment");
+		add(pages);
+		registerKeyboardAction(e -> previous(), KeyStroke.getKeyStroke("ESCAPE"), WHEN_IN_FOCUSED_WINDOW);
 
-		stepBox.setOpaque(false);
-		stepBox.add(verifyStep(), "verify");
-		stepBox.add(answerStep(), "answer");
-		stepBox.add(levelStep(), "level");
-		root.add(stepBox, BorderLayout.CENTER);
-		setContentPane(root);
-		getRootPane().setBackground(new Color(0, 0, 0, 0));
-		setBackground(new Color(0, 0, 0, 0));
-
-		resizeSheet(true);
-		getRootPane().registerKeyboardAction(e -> cancel(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
-		addWindowListener(new java.awt.event.WindowAdapter() {
-			@Override public void windowClosing(java.awt.event.WindowEvent e) { cancel(); }
-		});
+		sheet = new JDialog(owner,mode.getButton(),true);
+		sheet.setUndecorated(true);
+		sheet.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+		JPanel verify = verifyStep();
+		verify.setBorder(new EmptyBorder(16,20,16,20));
+		verify.setBackground(Color.WHITE);
+		verify.setOpaque(true);
+		sheet.setContentPane(verify);
+		sheet.getRootPane().registerKeyboardAction(e -> sheet.dispose(), KeyStroke.getKeyStroke("ESCAPE"), WHEN_IN_FOCUSED_WINDOW);
 	}
 
-	// 창을 열고 닫힐 때까지 기다린다. 저장했으면 변화, 취소했으면 null
-	ProgressService.Change open() {
-		setVisible(true);
-		return result;
+	boolean verifyVisit() {
+		startCheck();
+		sheet.setVisible(true);
+		checkTimer.stop();
+		return verified;
 	}
 
-	private void cancel() {
-		if (busy) return;
-		result = null;
-		dispose();
+	void cancel() {
+		if (!busy) {
+			pages.stop();
+			app.finishExperience(shop,null);
+		}
 	}
 
-	// 한 단계 화면: 내용은 스크롤되고, 안내 글과 버튼은 아래에 고정된다 (작은 창에서도 버튼이 보이게)
-	private static JPanel stepPanel(JPanel content, JLabel status, JComponent buttons) {
-		JPanel step = new JPanel(new BorderLayout(0, 6));
-		step.setOpaque(false);
+	void previous() {
+		if (busy || pages.moving()) return;
+		if (page < 0) cancel();
+		else if (page == 0) {
+			page = -1;
+			pages.turn("answer", false, 0, () -> {});
+		} else changeLevel(page-1,false);
+	}
+
+	private JPanel stepPanel(JPanel content, JLabel status, JButton button) {
 		ScrollPanel sc = new ScrollPanel();
 		sc.setLayout(new BorderLayout());
-		sc.setOpaque(false);
+		sc.setBackground(Color.WHITE);
 		sc.add(content, BorderLayout.NORTH);
 		JScrollPane sp = Style.scroll(sc);
-		sp.setOpaque(false);
-		sp.getViewport().setOpaque(false);
-		step.add(sp, BorderLayout.CENTER);
-		JPanel bottom = new JPanel(new BorderLayout(0, 6));
+		sp.getViewport().setBackground(Color.WHITE);
+		JPanel step = new JPanel(new BorderLayout(0,6));
+		step.setBackground(Color.WHITE);
+		step.add(sp);
+		JPanel bottom = new JPanel(new BorderLayout(0,6));
 		bottom.setOpaque(false);
 		bottom.add(status, BorderLayout.NORTH);
-		bottom.add(buttons, BorderLayout.CENTER);
-		step.add(bottom, BorderLayout.SOUTH);
+		button.setFont(Style.font(15, true));
+		button.setPreferredSize(new Dimension(120, 50));
+		button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+		bottom.add(button);
+		step.add(bottom,BorderLayout.SOUTH);
 		return step;
 	}
 
@@ -133,15 +150,12 @@ class ExperienceDialog extends JDialog {
 
 	// ---------- ① 모의 인증 ----------
 
-	// 확인 단계는 내용 높이만큼만 열고, 작성 단계에서만 위로 펼친다.
-	private void resizeSheet(boolean checking) {
-		Container frame = ((AppFrame)getOwner()).getContentPane();
+	private void resizeSheet() {
+		Container frame = app.getContentPane();
 		Point at = frame.getLocationOnScreen();
-		int margin = checking ? 12 : 6;
-		int height = checking ? stepBox.getComponent(0).getPreferredSize().height + 32 : 600;
-		int h = Math.min(frame.getHeight() - 28 - 48 - 2 * margin, height);
-		setBounds(at.x + margin, at.y + frame.getHeight() - 48 - margin - h,
-				frame.getWidth() - 2 * margin, h);
+		int h = Math.min(frame.getHeight()-100, sheet.getContentPane().getPreferredSize().height);
+		sheet.setBounds(at.x+12,at.y+frame.getHeight()-60-h,frame.getWidth()-24,h);
+		sheet.validate();
 	}
 
 	private JPanel verifyStep() {
@@ -173,26 +187,88 @@ class ExperienceDialog extends JDialog {
 		JPanel actions = new JPanel(new BorderLayout(8, 0));
 		actions.setOpaque(false);
 		JButton dismiss = Chip.subButton("취소");
-		dismiss.setPreferredSize(new Dimension(84, 40));
-		dismiss.addActionListener(e -> cancel());
-		actions.add(dismiss, BorderLayout.WEST);
-		verifyBtn.setText(visit ? "방문 확인하기" : "주문 확인하기");
-		verifyBtn.addActionListener(e -> {
-			if (state.verify(shop, mode)) {
-				head.setVisible(true);
-				steps.show(stepBox, "answer");
-				resizeSheet(false);
-			} else {
-				verifyStatus.setText(visit ? "가게에 더 가까이 가서 다시 시도해 주세요."
-						: "완료된 배달 주문을 찾지 못했어요.");
-				verifyStatus.setVisible(true);
-				verifyBtn.setText("다시 확인하기");
-				resizeSheet(true);
-			}
-		});
+		dismiss.setPreferredSize(new Dimension(66, 38));
+		dismiss.addActionListener(e -> sheet.dispose());
+		actions.add(dismiss, BorderLayout.EAST);
+		verifyBtn.setText("다시 확인하기");
+		verifyBtn.addActionListener(e -> startCheck());
+		actions.add(checkLabel, BorderLayout.WEST);
 		actions.add(verifyBtn);
 		panel.add(actions, BorderLayout.SOUTH);
 		return panel;
+	}
+
+	private final JLabel checkLabel = Style.text(" ", 13, true, Style.INK);
+	private Timer checkTimer;
+
+	private void startCheck() {
+		boolean visit = mode == UseMode.VISIT;
+		verifyStatus.setVisible(false);
+		verifyBtn.setVisible(false);
+		checkLabel.setVisible(true);
+		String prompt = visit ? "현재 위치를 확인하고 있어요" : "주문 내역을 확인하고 있어요";
+		checkLabel.setText(prompt);
+		checkLabel.setIconTextGap(7);
+		checkLabel.setIcon(new Icon() {
+			private final java.awt.image.BufferedImage ring = makeRing();
+
+			private java.awt.image.BufferedImage makeRing() {
+				java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
+				int rgb = Style.BRAND.getRGB() & 0xffffff;
+				for (int y = 0; y < 64; y++) {
+					for (int x = 0; x < 64; x++) {
+						double dx = x - 31.5, dy = y - 31.5;
+						double angle = Math.atan2(-dy, dx);
+						if (angle < 0) angle += 2 * Math.PI;
+						double fade = Math.max(0, 1 - angle / Math.toRadians(315));
+						double edge = Math.abs(Math.hypot(dx, dy) - 26);
+						if (Math.hypot(dx - 26, dy) <= 4.5) fade = 1;
+						int alpha = (int)Math.round(255 * fade * Math.max(0, Math.min(1, 5 - edge)));
+						image.setRGB(x, y, (alpha << 24) | rgb);
+					}
+				}
+				return image;
+			}
+			public int getIconWidth() { return 16; }
+			public int getIconHeight() { return 16; }
+			public void paintIcon(Component c, Graphics graphics, int x, int y) {
+				Graphics2D g = (Graphics2D) graphics.create();
+				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				g.translate(x + 8, y + 8);
+				g.rotate((System.nanoTime() % 900_000_000L) * (2 * Math.PI / 900_000_000L));
+				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				g.drawImage(ring, -8, -8, 16, 16, null);
+				g.dispose();
+			}
+		});
+		resizeSheet();
+		long start = System.nanoTime();
+		checkTimer = new Timer(20, e -> {
+			long ms = (System.nanoTime() - start) / 1_000_000;
+			if (ms < 1400) {
+				checkLabel.repaint();
+				return;
+			}
+			checkTimer.stop();
+			checkLabel.setIcon(null);
+			if (!state.verify(shop, mode)) {
+				checkLabel.setVisible(false);
+				verifyStatus.setText(visit ? "가게에 더 가까이 가서 다시 시도해 주세요." : "완료된 배달 주문을 찾지 못했어요.");
+				verifyStatus.setVisible(true);
+				verifyBtn.setVisible(true);
+				resizeSheet();
+				return;
+			}
+			checkLabel.setForeground(new Color(24, 130, 83));
+			checkLabel.setText(visit ? "방문이 확인됐어요" : "배달이 확인됐어요");
+			checkTimer = new Timer(550, event -> {
+				verified = true;
+				sheet.dispose();
+			});
+			checkTimer.setRepeats(false);
+			checkTimer.start();
+		});
+		checkTimer.start();
 	}
 
 	// ---------- ② 오늘 어땠어요? ----------
@@ -200,6 +276,8 @@ class ExperienceDialog extends JDialog {
 	private JPanel answerStep() {
 		JPanel p = column();
 		p.add(Box.createVerticalStrut(12));
+		p.add(Style.text(shop.getName(), 13, false, Style.SUB));
+		p.add(Box.createVerticalStrut(5));
 		p.add(Style.text("오늘 어땠어요?", 20, true, Style.INK));
 		p.add(Box.createVerticalStrut(10));
 		// 맨 위: 다 좋았어요 (넓은 버튼)
@@ -227,6 +305,24 @@ class ExperienceDialog extends JDialog {
 		forgotChip.addActionListener(e -> { if (forgotChip.isSelected()) { clearItems(); goodChip.setSelected(false); } updateAnswer(); });
 		p.add(forgotChip);
 		p.add(Box.createVerticalStrut(12));
+		answerBtn.setEnabled(false);
+		answerBtn.addActionListener(e -> {
+			if (!pages.moving()) startLevels();
+		});
+		return stepPanel(p, answerStatus, answerBtn);
+	}
+
+	// 마지막 화면에서만 제출한다. 뒤로 가도 같은 입력창을 유지한다.
+	private JPanel commentStep() {
+		JPanel p = column();
+		p.add(Box.createVerticalStrut(12));
+		p.add(Style.text(shop.getName(), 13, false, Style.SUB));
+		p.add(Box.createVerticalStrut(6));
+		p.add(Style.text("마지막으로 남기고 싶은", 20, true, Style.INK));
+		p.add(Style.text("말이 있나요?", 20, true, Style.INK));
+		p.add(Box.createVerticalStrut(20));
+		p.add(Style.text("자유 후기 (선택)", 13, true, Style.SUB));
+		p.add(Box.createVerticalStrut(8));
 		textArea.setFont(Style.font(13, false));
 		textArea.setLineWrap(true);
 		textArea.setWrapStyleWord(true);
@@ -236,20 +332,19 @@ class ExperienceDialog extends JDialog {
 		ta.setBorder(null);
 		ta.getVerticalScrollBar().setPreferredSize(new Dimension(0, 0));
 		ta.setAlignmentX(LEFT_ALIGNMENT);
-		ta.setPreferredSize(new Dimension(200, 62));
-		ta.setMaximumSize(new Dimension(Integer.MAX_VALUE, 62));
-		p.add(Style.text("좋았던 점이나 아쉬웠던 점 (선택)", 12, true, Style.INK));
-		p.add(Box.createVerticalStrut(4));
+		ta.setPreferredSize(new Dimension(200, 180));
+		ta.setMaximumSize(new Dimension(Integer.MAX_VALUE, 180));
 		p.add(ta);
-		p.add(Box.createVerticalStrut(6));
-		p.add(Style.wrap("어떤 답을 골라도, 글이 없어도 정령이 받는 경험치는 같아요.", 11, false, Style.SUB));
-		p.add(Box.createVerticalStrut(4));
-		answerBtn.setEnabled(false);
-		answerBtn.addActionListener(e -> {
-			if (goodChip.isSelected() || forgotChip.isSelected()) submit(answerStatus);
-			else startLevels();
+		send.addActionListener(e -> {
+			if (!pages.moving()) submit(sendStatus);
 		});
-		return stepPanel(p, answerStatus, answerBtn);
+		return stepPanel(p, sendStatus, send);
+	}
+
+	private void showComment() {
+		page = picked.size();
+		say(sendStatus, "");
+		pages.turn("comment", true, 1, () -> {});
 	}
 
 	private void clearItems() {
@@ -262,42 +357,33 @@ class ExperienceDialog extends JDialog {
 		return out;
 	}
 
-	// 다 좋았어요·기억 안 나요면 바로 남기기, 불편 항목이면 다음(정도 고르기)
 	private void updateAnswer() {
 		boolean special = goodChip.isSelected() || forgotChip.isSelected();
-		answerBtn.setText(special ? "남기기" : "다음");
 		answerBtn.setEnabled(!busy && (special || !selectedItems().isEmpty()));
-		for (Chip c : itemChips) c.repaint();
-		goodChip.repaint();
-		forgotChip.repaint();
 	}
 
 	// ---------- ③ 항목마다 얼마나 불편했는지 ----------
 
 	private JPanel levelStep() {
-		JPanel buttons = new JPanel(new GridLayout(1, 2, 8, 0));
-		buttons.setOpaque(false);
-		buttons.add(levelBack);
-		buttons.add(levelNext);
-		levelBack.addActionListener(e -> {
-			if (busy) return;
-			if (page == 0) steps.show(stepBox, "answer");
-			else showLevelPage(page - 1);
-		});
 		levelNext.addActionListener(e -> {
+			if (pages.moving()) return;
 			if (!ComplaintLevels.isValid(picked.get(page), levels.get(picked.get(page)))) return;   // 골라야 넘어간다
-			if (page + 1 < picked.size()) showLevelPage(page + 1);
-			else submit(levelStatus);
+			if (page + 1 < picked.size()) changeLevel(page + 1,true);
+			else showComment();
 		});
-		return stepPanel(levelContent, levelStatus, buttons);
+		return stepPanel(levelContent, levelStatus, levelNext);
 	}
 
 	private void startLevels() {
 		picked.clear();
 		picked.addAll(selectedItems());
 		levels.keySet().retainAll(picked);   // 고르기를 취소한 항목의 정도는 지운다
-		showLevelPage(0);
-		steps.show(stepBox, "level");
+		if (picked.isEmpty()) showComment();
+		else changeLevel(0,true);
+	}
+
+	private void changeLevel(int i, boolean forward) {
+		pages.turn("level", forward, (i+1.0)/(picked.size()+1), () -> showLevelPage(i));
 	}
 
 	private void showLevelPage(int i) {
@@ -316,13 +402,14 @@ class ExperienceDialog extends JDialog {
 		ButtonGroup group = new ButtonGroup();
 		for (String lv : ComplaintLevels.of(item)) {
 			Chip c = new Chip(lv);
-			c.setPreferredSize(new Dimension(240, 38));
-			c.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+			c.setFont(Style.font(16, true));
+			c.setPreferredSize(new Dimension(240, 60));
+			c.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
 			c.setSelected(lv.equals(levels.get(item)));
-			c.addActionListener(e -> { levels.put(item, lv); updateLevel(); levelContent.repaint(); });
+			c.addActionListener(e -> { levels.put(item, lv); updateLevel(); });
 			group.add(c);
 			levelContent.add(c);
-			levelContent.add(Box.createVerticalStrut(8));
+			levelContent.add(Box.createVerticalStrut(12));
 		}
 		say(levelStatus, "");
 		updateLevel();
@@ -338,10 +425,8 @@ class ExperienceDialog extends JDialog {
 	}
 
 	private void updateLevel() {
-		boolean last = page + 1 == picked.size();
-		levelNext.setText(last ? "남기기" : "다음");
 		levelNext.setEnabled(!busy && ComplaintLevels.isValid(picked.get(page), levels.get(picked.get(page))));
-		levelBack.setEnabled(!busy);
+		back.setEnabled(!busy);
 	}
 
 	// ---------- 저장 ----------
@@ -358,9 +443,9 @@ class ExperienceDialog extends JDialog {
 	private void submit(JLabel status) {
 		if (busy || answers().isEmpty()) return;
 		busy = true;
-		answerBtn.setEnabled(false);
-		levelNext.setEnabled(false);
-		levelBack.setEnabled(false);
+		send.setEnabled(false);
+		textArea.setEditable(false);
+		back.setEnabled(false);
 		cancelBtn.setEnabled(false);
 		say(status, "저장하는 중…");
 		Experience e = new Experience(submissionId, shop.getId(), mode, state.today(), answers(), levels, textArea.getText());
@@ -372,15 +457,15 @@ class ExperienceDialog extends JDialog {
 				busy = false;
 				cancelBtn.setEnabled(true);
 				try {
-					result = get();
-					dispose();
+					app.finishExperience(shop,get());
 				} catch (Exception ex) {
 					Throwable c = ex.getCause() != null ? ex.getCause() : ex;
 					say(status, c instanceof IllegalStateException ? c.getMessage()
 							: "저장하지 못했어요. 입력은 그대로 있어요. 다시 눌러 주세요.");
 					status.setToolTipText(c.getMessage());
-					updateAnswer();
-					if (!picked.isEmpty()) updateLevel();
+					send.setEnabled(true);
+					textArea.setEditable(true);
+					back.setEnabled(true);
 				}
 			}
 		}.execute();
@@ -409,6 +494,8 @@ class ExperienceDialog extends JDialog {
 
 		@Override protected void paintComponent(Graphics g) {
 			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setColor(Color.WHITE);
+			g2.fillRect(0, 0, getWidth(), getHeight());
 			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 			boolean on = isSelected();
@@ -438,6 +525,8 @@ class ExperienceDialog extends JDialog {
 			JButton b = new MotionButton(text) {
 				@Override protected void paintComponent(Graphics g) {
 					Graphics2D g2 = (Graphics2D) g.create();
+					g2.setColor(Color.WHITE);
+					g2.fillRect(0, 0, getWidth(), getHeight());
 					g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 					g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 					Color bg = !isEnabled() ? new Color(236, 238, 241) : primary ? Style.BRAND : Style.BRAND_SOFT;

@@ -32,6 +32,25 @@ final class MapStream {
         layer.dispose();
     }
 
+    // 물길을 따라 짧은 빛 조각의 폭과 밝기가 서로 다른 주기로 변한다.
+    void sunlight(Graphics2D g,Point2D.Double sun,double time,int count){
+        boolean bridges=MapMilestone.LANTERNS.reached(count);
+        for(int i=0;i<135;i++){
+            int x=10+i*7;
+            if(bridges && (Math.abs(x-76)<41 || Math.abs(x-580)<41))continue;
+            double proximity=1-sun.distance(x,y(x))/305;
+            if(proximity<=0)continue;
+            double phase=i*2.39+time*1.9;
+            double offset=11*Math.sin(phase);
+            double shine=proximity*proximity*(.5+.5*Math.cos(phase*3+time*7));
+            int len=3+(int)(21*shine);
+            if(i%3==0)NeighborhoodMapPanel.glow(g,x,y(x)+offset,19,new Color(255,192,75),(float)(.68*shine));
+            g.setStroke(new BasicStroke((float)(1+4*shine),1,1));
+            g.setColor(new Color(255,232,161,(int)(255*shine)));
+            g.draw(new Line2D.Double(x-len,y(x-len)+offset,x+len,y(x+len)+offset));
+        }
+    }
+
     void ripple(Graphics2D g,double t,int count){
         for(int x=15;x<990;x+=31){
             double f=Math.sin(t*1.6+x);

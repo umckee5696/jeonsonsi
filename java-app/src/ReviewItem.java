@@ -44,6 +44,7 @@ public class ReviewItem extends JPanel {
 			@Override public void mouseClicked(java.awt.event.MouseEvent e) {
 				if (!body.isLong()) return;
 				body.setMaxLines(body.getMaxLines() == 0 ? PREVIEW_LINES : 0);
+				DragScroll.revealOpened(body, more, body.getMaxLines() == 0);
 				sync.run();
 				revalidate();
 				repaint();

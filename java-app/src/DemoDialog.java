@@ -7,6 +7,7 @@ import javax.swing.border.EmptyBorder;
 class DemoDialog extends JDialog {
 	private final AppFrame app;
 	private final AppState state;
+	private final JButton mode;
 	private final JLabel status = Style.text(" ", 12, true, Style.BRAND);
 
 	DemoDialog(AppFrame app, AppState state) {
@@ -22,12 +23,12 @@ class DemoDialog extends JDialog {
 		root.add(Style.text("시연 메뉴", 17, true, Style.INK));
 		root.add(Style.wrap("시연 모드에서는 임시 기록을 써요. 끝내면 원래 기록으로 돌아가고, 원래 파일은 바뀌지 않아요.", 11, false, Style.SUB));
 		root.add(Box.createVerticalStrut(8));
-		root.add(row(
-				button(state.isDemo() ? "시연 모드 끝내기" : "시연 모드 시작", () -> {
+		mode = button(state.isDemo() ? "시연 모드 끝내기" : "시연 모드 시작", () -> {
 					if (state.isDemo()) { state.endDemo(); return "실제 기록으로 돌아왔어요"; }
 					state.startDemo();
 					return "빈 임시 기록으로 시작했어요";
-				})));
+				});
+		root.add(row(mode));
 		root.add(Box.createVerticalStrut(10));
 
 		root.add(Style.text("인증과 날짜", 13, true, Style.INK));
@@ -53,7 +54,7 @@ class DemoDialog extends JDialog {
 		fx.setOpaque(false);
 		fx.setAlignmentX(LEFT_ALIGNMENT);
 		for (SpiritStage s : SpiritStage.values())
-			fx.add(button(s.getTitle(), () -> { dispose(); app.previewEffect(s); return null; }));
+			fx.add(button(s.getTitle(), () -> { app.previewEffect(s); return null; }));
 		root.add(fx);
 		root.add(Box.createVerticalStrut(10));
 		root.add(status);
@@ -82,6 +83,7 @@ class DemoDialog extends JDialog {
 		b.addActionListener(e -> {
 			try {
 				String msg = a.run();
+				mode.setText(state.isDemo() ? "시연 모드 끝내기" : "시연 모드 시작");
 				if (msg != null) status.setText(msg);
 			} catch (IOException ex) {
 				status.setText("시연 기록을 만들지 못했어요: " + ex.getMessage());

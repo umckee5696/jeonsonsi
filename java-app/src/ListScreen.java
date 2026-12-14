@@ -7,7 +7,7 @@ import javax.swing.border.EmptyBorder;
 
 // 목록 화면: 한성대학교 정문~한성대입구역 2번 출구 큰길 좌우 200m의 식당을 카드로 보여 주고, 이름으로 검색한다.
 // 서비스 범위는 이 한 곳으로 고정한다.
-// 위에는 내 정령(누르면 정령과 기록)과 '정령의 시점'(빛으로 밝힌 대학가)으로 가는 줄이 있다
+// 위에는 내 정령(누르면 정령과 기록)과 '정령의 지도'로 가는 줄이 있다
 public class ListScreen extends JPanel {
 	private AppFrame app;                                  // 카드를 누르면 상세 화면을 열어 달라고 부탁할 창
 	private AppState state;                                // 공통 상태 (식당 목록, 내 기록)
@@ -123,7 +123,7 @@ public class ListScreen extends JPanel {
 		search.setMaximumSize(new Dimension(Integer.MAX_VALUE, search.getPreferredSize().height));
 		head.add(search);
 		head.add(Box.createVerticalStrut(10));
-		// 정령의 시점으로 가는 줄: 불 켜진 가게 수를 함께 보여 준다
+		// 정령의 지도로 가는 줄: 불 켜진 가게 수를 함께 보여 준다
 		head.add(mapShortcut(app, mapLine));
 		head.add(Box.createVerticalStrut(14));
 		// 흰 시트의 둥근 윗부분
@@ -157,7 +157,7 @@ public class ListScreen extends JPanel {
 	// 기록이 바뀌면 지도 줄과 카드의 불 표시를 새로 그린다
 	private void refresh() {
 		ProgressService p = state.progress();
-		mapLine.setText("정령의 시점 · 불 켜진 가게 " + p.getLitCount() + "곳");
+		mapLine.setText("정령의 지도 · 불 켜진 가게 " + p.getLitCount() + "곳");
 		avatar.repaint();
 		showList(current);
 	}
@@ -198,7 +198,7 @@ public class ListScreen extends JPanel {
 			listBox.add(restaurantCard(items.get(i), voices.get(items.get(i))));
 		}
 		listBox.add(Box.createVerticalStrut(12));
-		listBox.add(Style.wrap((state.isRealData() ? "네이버 분석은 플레이스 방문자 리뷰를 자동 분류한 결과예요."
+		listBox.add(Style.wrap((state.isRealData() ? "네이버 후기는 네이버 플레이스 방문자 리뷰 중 이 앱이 분석한 후기예요."
 				: "식당·리뷰·수치는 모두 시연용 가상 데이터예요.") + "<br>손님 후기에는 시연용 데이터가 포함돼요.<br>음식 그림은 업종별 대표 이미지예요.<br>아이콘: Thiings (thiings.co)", 11, false, Style.SUB));
 		listBox.revalidate();
 		listBox.repaint();
@@ -344,7 +344,7 @@ public class ListScreen extends JPanel {
 		for (int i = 0; i < RestaurantList.SORTS.length; i++) {
 			if (i == 1 || i == RestaurantList.FIRST_GUEST) {
 				menu.addSeparator();
-				JLabel basis = Style.text(RestaurantList.guest(i) ? "전지적 손님 시점 후기 기준" : state.isRealData() ? "네이버 분석 기준" : "외부 분석 기준", 11, false, Style.SUB);
+				JLabel basis = Style.text(RestaurantList.guest(i) ? "손님 후기 기준" : state.isRealData() ? "네이버 후기 기준" : "외부 분석 기준", 11, false, Style.SUB);
 				basis.setBorder(new EmptyBorder(5, 14, 1, 12));
 				menu.add(basis);
 			}
@@ -409,16 +409,26 @@ public class ListScreen extends JPanel {
 		return PHOTOS.computeIfAbsent(f, this::loadIcon);
 	}
 
-	private JPanel reviewCounts(String source, int total, int bad) {
-		JPanel row = Style.row();
-		JLabel label = Style.text(source + " " + total + "건", 12, false, Style.SUB);
-		label.setPreferredSize(new Dimension(103, label.getPreferredSize().height));
-		row.add(label);
-		row.add(Style.text("·  ", 12, false, Style.SUB));
-		String rate = total == 0 ? "" : String.format(" (%.1f%%)", 100.0 * bad / total);
-		row.add(Style.text("아쉬운 점 " + bad + "건" + rate, 12, bad > 0, bad > 0 ? new Color(169, 68, 14) : Style.SUB));
-		return row;
+	private static void addCount(JPanel row, String source, int bad, int total) {
+		row.add(Style.text(source + " ", 11, false, Style.SUB));
+		if (total == 0) {
+			row.add(Style.text("없음", 11, false, Style.SUB));
+			return;
+		}
+		row.add(Style.text(String.valueOf(bad), 11, bad > 0, bad > 0 ? new Color(184,73,10) : Style.SUB));
+		row.add(Style.text("/" + total, 11, false, Style.SUB));
 	}
+
+	private static final Icon LIT = new Icon() {
+		public int getIconWidth() { return 19; }
+		public int getIconHeight() { return 19; }
+		public void paintIcon(Component c, Graphics graphics, int x, int y) {
+			Graphics2D g = (Graphics2D)graphics.create();
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			SpiritImages.draw(g, SpiritStage.CANDLE, x, y, 19, 1.2);
+			g.dispose();
+		}
+	};
 
 	// 대표 음식 그림과 가게 정보를 한 줄에 배치한다.
 	private JPanel restaurantCard(Restaurant r, ShopVoices voices) {
@@ -444,23 +454,30 @@ public class ListScreen extends JPanel {
 		JPanel body = new JPanel();
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.setOpaque(false);
-		body.add(Style.text(r.getName(), 15, true, Style.INK));
-		body.add(Box.createVerticalStrut(3));
-		body.add(Style.text(r.getCategoryLabel() + " · " + r.getDistance() + "m", 12, false, Style.SUB));
-		body.add(Box.createVerticalStrut(1));
-		body.add(reviewCounts(state.isRealData() ? "네이버 분석" : "외부 분석", r.getAnalyzed(), r.getMentionedCount()));
-		body.add(Box.createVerticalStrut(1));
-		body.add(reviewCounts("손님 후기", voices.getValid(), voices.getBad()));
-		// 내 기록: 불이 켜졌거나 배달 1/2
 		ProgressService p = state.progress();
+		JLabel name = Style.text(r.getName(), 15, true, Style.INK);
 		if (p.isLit(r.getId())) {
-			body.add(Box.createVerticalStrut(6));
-			body.add(new Pill("내 지도에 불 켜짐", new Color(196, 98, 0), new Color(255, 240, 222), Style.font(11, true)));
-		} else if (p.deliveryCount(r.getId()) > 0) {
-			body.add(Box.createVerticalStrut(6));
-			body.add(new Pill("배달 " + p.deliveryCount(r.getId()) + "/" + ProgressService.DELIVERY_TO_LIGHT, Style.SUB,
-					new Color(242, 244, 246), Style.font(11, true)));
+			name.setIcon(LIT);
+			name.setHorizontalTextPosition(SwingConstants.LEFT);
+			name.getAccessibleContext().setAccessibleName(r.getName()+" · 내 지도에 불 켜짐");
 		}
+		body.add(name);
+		body.add(Box.createVerticalStrut(3));
+		String meta = r.getCategoryLabel() + " · " + r.getDistance() + "m";
+		if (!p.isLit(r.getId()) && p.deliveryCount(r.getId()) > 0)
+			meta += " · 배달 " + p.deliveryCount(r.getId()) + "/" + ProgressService.DELIVERY_TO_LIGHT;
+		body.add(Style.text(meta, 12, false, Style.SUB));
+		body.add(Box.createVerticalStrut(2));
+		JPanel counts = Style.row();
+		counts.add(Style.text("아쉬운 점  ", 11, true, Style.INK));
+		addCount(counts, state.isRealData() ? "네이버 후기" : "외부 후기", r.getMentionedCount(), r.getAnalyzed());
+		counts.add(Style.text(" · ", 11, false, Style.SUB));
+		addCount(counts, "손님 후기", voices.getBad(), voices.getValid());
+		if (counts.getPreferredSize().width > 238) {
+			for (Component label : counts.getComponents())
+				label.setFont(label.getFont().deriveFont(10f));
+		}
+		body.add(counts);
 		c.add(body, BorderLayout.CENTER);
 
 		c.addMouseListener(new MouseAdapter() {
@@ -472,8 +489,8 @@ public class ListScreen extends JPanel {
 	static RoundPanel mapShortcut(AppFrame app, JLabel mapLine) {
 		RoundPanel mapRow = new RoundPanel(new Color(255, 248, 240), 40, false);
 		mapRow.setLayout(new BorderLayout(8, 0));
-		mapRow.setBorder(new EmptyBorder(8, 14, 8, 12));
-		mapRow.add(new LampDot(), BorderLayout.WEST);
+		mapRow.setBorder(new EmptyBorder(4, 6, 4, 12));
+		mapRow.add(new FoldedMapIcon(), BorderLayout.WEST);
 		mapRow.add(mapLine, BorderLayout.CENTER);
 		mapRow.add(new Chevron(Chevron.Dir.RIGHT, Style.INK), BorderLayout.EAST);
 		mapRow.pressableBy(mapRow);
@@ -483,19 +500,22 @@ public class ListScreen extends JPanel {
 		return mapRow;
 	}
 
-	// 지도 줄 왼쪽의 작은 등불 점
-	private static class LampDot extends JComponent {
-		LampDot() { setPreferredSize(new Dimension(16, 16)); }
+	// 홈과 내 정령 화면이 함께 쓰는 접힌 지도 아이콘
+	private static class FoldedMapIcon extends JComponent {
+		private static final Image IMAGE = loadMapIcon();
+
+		private static Image loadMapIcon() {
+			try {
+				Image image = javax.imageio.ImageIO.read(AppPath.file("icons/spirit-map-folded.png"));
+				if (image != null) return new ImageIcon(image.getScaledInstance(48, 48, Image.SCALE_AREA_AVERAGING)).getImage();
+			} catch (java.io.IOException ignored) {}
+			return null;
+		}
+
+		FoldedMapIcon() { setPreferredSize(new Dimension(24, 24)); }
+
 		@Override protected void paintComponent(Graphics g) {
-			Graphics2D g2 = (Graphics2D) g.create();
-			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			int cy = getHeight() / 2;
-			g2.setPaint(new RadialGradientPaint(8, cy, 8, new float[] {0f, 1f},
-					new Color[] {new Color(255, 190, 90, 200), new Color(255, 190, 90, 0)}));
-			g2.fillOval(0, cy - 8, 16, 16);
-			g2.setColor(new Color(245, 130, 20));
-			g2.fillOval(5, cy - 3, 6, 6);
-			g2.dispose();
+			if (IMAGE != null) g.drawImage(IMAGE, 0, (getHeight()-24)/2, 24, 24, this);
 		}
 	}
 

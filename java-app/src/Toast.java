@@ -18,7 +18,7 @@ class Toast extends JComponent {
 		hide.restart();
 	}
 
-	private void close() {
+	void close() {
 		hide.stop();
 		setVisible(false);
 	}

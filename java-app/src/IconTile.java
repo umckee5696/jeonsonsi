@@ -1,31 +1,45 @@
 import java.awt.*;
 import javax.swing.*;
 
-// 단점 항목 아이콘 칸: icons/items 의 입체 그림(Thiings, 출처는 icons/CREDITS.txt)을 연한 칸 위에 그린다.
-// 그림 파일이 없으면 항목 이름에 맞는 선 그림을 40×40 격자에 직접 그린다
+// 항목별 그림을 한 번 읽고 재사용한다. 파일이 없으면 선 그림으로 표시한다.
 class IconTile extends JComponent {
-	// 항목 이름 → 그림 파일 이름
-	private static final java.util.Map<String, String> FILES = new java.util.HashMap<>();
 	private static final java.util.Map<String, Image> CACHE = new java.util.HashMap<>();
 	static {
-		String[][] m = {
-			{"웨이팅", "clock"}, {"가격", "wallet"}, {"소음", "megaphone"}, {"위생", "spray"}, {"좌석", "chair"},
-			{"음식량", "bowl"}, {"배달 지연", "rider"}, {"음식 식음", "snowflake"}, {"포장 불량", "crushedbox"}, {"포장", "crushedbox"},
-			{"최소 주문 금액", "receipt"}, {"위치", "mappin"}, {"영업", "calendar"}, {"맛", "thumbdown"},
-			{"서비스", "bell"}, {"특이점", "bulb"}, {"가게", "store"}
+		String[] labels = {
+			"웨이팅", "가격", "소음", "위생",
+			"좌석", "음식량", "배달 지연", "음식 식음",
+			"포장 불량", "최소 주문 금액", "위치", "영업",
+			"맛", "서비스", "특이점", "가게"
 		};
-		for (String[] p : m) FILES.put(p[0], p[1]);
+		try {
+			var sheet = javax.imageio.ImageIO.read(AppPath.file("icons/review-atlas.png"));
+			if (sheet != null && sheet.getWidth() == 1254 && sheet.getHeight() == 1254) {
+				int[] x = {8, 317, 624, 933};
+				int[] y = {8, 318, 625, 940};
+				for (int i = 0; i < labels.length; i++)
+					if (!labels[i].equals("맛") && !labels[i].equals("음식량"))
+						CACHE.put(labels[i], sheet.getSubimage(x[i%4], y[i/4], 307, 307));
+				CACHE.put("포장", CACHE.get("포장 불량"));
+			}
+		} catch (java.io.IOException ignored) {}
+		try {
+			var pair = javax.imageio.ImageIO.read(AppPath.file("icons/service-cleanliness.png"));
+			if (pair != null && pair.getWidth() == 1774 && pair.getHeight() == 887) {
+				// 직원의 손끝이 중앙선을 넘어가므로 두 그림 사이의 여백에서 나눈다.
+				CACHE.put("서비스", pair.getSubimage(0, 0, 926, 887));
+				CACHE.put("위생", pair.getSubimage(926, 30, 848, 848));
+			}
+		} catch (java.io.IOException ignored) {}
+		loadSingle("소음", "noise.png");
+		loadSingle("맛", "taste.png");
+		loadSingle("음식량", "portion.png");
 	}
 
-	private static Image picture(String kind) {
-		if (!FILES.containsKey(kind)) return null;
-		return CACHE.computeIfAbsent(kind, k -> {
-			try {
-				return javax.imageio.ImageIO.read(AppPath.file("icons/items", FILES.get(k) + ".png"));
-			} catch (java.io.IOException e) {
-				return null;
-			}
-		});
+	private static void loadSingle(String label, String name) {
+		try {
+			var image = javax.imageio.ImageIO.read(AppPath.file("icons", name));
+			if (image != null) CACHE.put(label, image);
+		} catch (java.io.IOException ignored) {}
 	}
 
 	private final String kind;
@@ -49,7 +63,7 @@ class IconTile extends JComponent {
 		int s = Math.min(getWidth(), getHeight());
 		g2.setColor(bg);
 		g2.fillRoundRect(0, 0, s, s, 14, 14);
-		Image pic = picture(kind);
+		Image pic = CACHE.get(kind);
 		if (pic != null) {
 			g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 			g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);

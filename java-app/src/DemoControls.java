@@ -3,19 +3,33 @@ import java.io.IOException;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
-final class DemoControls extends JPopupMenu {
+final class DemoControls extends JPanel {
 	private final AppFrame app;
 	private final AppState state;
 	private final JPanel panel = new JPanel();
+	private JButton anchor;
 	private interface Action { void run() throws IOException; }
 
 	DemoControls(AppFrame app, AppState state) {
 		this.app = app;
 		this.state = state;
+		setLayout(new BorderLayout());
 		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
 		panel.setBackground(Color.WHITE);
 		panel.setBorder(new EmptyBorder(12,14,12,14));
+		setBorder(BorderFactory.createLineBorder(new Color(220,225,232)));
 		add(panel);
+		addMouseListener(new java.awt.event.MouseAdapter(){});
+		state.addListener(() -> {
+			if (isVisible()) SwingUtilities.invokeLater(this::refresh);
+		});
+		setVisible(false);
+	}
+
+	void refresh() {
+		if (!isVisible() || anchor == null) return;
+		if (!anchor.isShowing()) { setVisible(false); return; }
+		panel.removeAll();
 		ProgressService p = state.progress();
 		title("정령  ·  " + p.getStage().getTitle() + "   " + p.getXp() + " XP");
 		JPanel spirits = grid(4);
@@ -27,11 +41,11 @@ final class DemoControls extends JPopupMenu {
 		JPanel gain = grid(2);
 		gain.add(button("경험치 +10", false, () -> {
 			state.demoGain();
-			showSpirit();
+			if (!"spirit".equals(app.getScreenName())) app.showGain(p.getXp());
 		}));
 		JButton up = button("다음 단계로", false, () -> {
 			state.demoLevelUp();
-			showSpirit();
+			if (!"spirit".equals(app.getScreenName())) app.showGain(p.getXp());
 		});
 		up.setEnabled(p.getStage().next()!=null);
 		gain.add(up);
@@ -45,16 +59,25 @@ final class DemoControls extends JPopupMenu {
 		JPanel actions = grid(2);
 		actions.add(button("전체 점등", false, () -> showMap(state.getList().size())));
 		actions.add(button("모션 다시보기", false, () -> app.previewEffect(state.progress().getStage())));
+		if (state.isDemo() && "detail".equals(app.getScreenName())) {
+			Restaurant shop = app.getDetailScreen().getCurrent();
+			if (shop != null && state.getMine().stream().anyMatch(e -> shop.getId().equals(e.getShopId())))
+				grid(1).add(button("이 가게 시연 기록 초기화", false, () -> {
+					state.resetDemoShop(shop.getId());
+					app.showToast("이 가게의 시연 기록을 지웠어요");
+				}));
+		}
 		panel.add(Box.createVerticalStrut(10));
 		panel.add(Style.divider());
 		JPanel bottom = grid(2);
 		bottom.add(button("추가 설정", false, () -> app.openDemoMenu()));
-		JButton end = button("시연 종료", state.isDemo(), () -> {
-			state.endDemo();
-			app.showToast("시연을 종료했어요");
-		});
-		end.setEnabled(state.isDemo());
-		bottom.add(end);
+		bottom.add(button("닫기", true, () -> setVisible(false)));
+		JLayeredPane layers=app.getLayeredPane();
+		Point point=SwingUtilities.convertPoint(anchor,anchor.getWidth(),0,layers);
+		int h=getPreferredSize().height;
+		setBounds(Math.max(0,point.x-312),Math.max(0,point.y-h-6),312,h);
+		revalidate();
+		repaint();
 	}
 
 	private void showMap(int count) throws IOException {
@@ -109,7 +132,9 @@ final class DemoControls extends JPopupMenu {
 	}
 
 	void open(JButton anchor) {
-		setPopupSize(312,getPreferredSize().height);
-		show(anchor,anchor.getWidth()-312,-getPreferredSize().height-6);
+		this.anchor=anchor;
+		if (getParent()==null) app.getLayeredPane().add(this,JLayeredPane.DRAG_LAYER);
+		setVisible(true);
+		refresh();
 	}
 }

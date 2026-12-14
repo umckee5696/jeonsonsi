@@ -103,9 +103,9 @@ final class SpiritGallery extends JPanel {
 		});
 	}
 
-	void open(SpiritStage current) {
+	void open(SpiritStage selected, SpiritStage current) {
 		highest = current.ordinal();
-		display(highest);
+		display(selected.ordinal());
 		setVisible(true);
 		close.requestFocusInWindow();
 	}

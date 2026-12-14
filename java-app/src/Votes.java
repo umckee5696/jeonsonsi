@@ -26,10 +26,10 @@ class Votes {
 		chosen = i;
 	}
 
-	// 버튼을 누르면 내 선택이 바뀐다. 같은 버튼을 다시 누르면 아무것도 바꾸지 않고 false
+	// 버튼을 누르면 내 선택이 바뀐다. 같은 버튼을 다시 누르면 선택을 취소한다.
 	boolean choose(int i) {
-		if (chosen == i) return false;
-		chosen = i;
+		if (i < 0 || i >= others.length) return false;
+		chosen = chosen == i ? -1 : i;
 		return true;
 	}
 }

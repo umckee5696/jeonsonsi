@@ -145,6 +145,10 @@ public class Style {
 	}
 
 	static JLayer<JScrollPane> fadeTop(JScrollPane sp, Color bg, int limit) {
+		return fadeTop(sp, () -> bg, limit);
+	}
+
+	static JLayer<JScrollPane> fadeTop(JScrollPane sp, java.util.function.Supplier<Color> color, int limit) {
 		JViewport viewport = sp.getViewport();
 		JLayer<JScrollPane> layer = new JLayer<>(sp, new javax.swing.plaf.LayerUI<JScrollPane>() {
 			@Override public void paint(Graphics g, JComponent c) {
@@ -152,6 +156,7 @@ public class Style {
 				int height = Math.min(limit, viewport.getViewPosition().y);
 				if (height <= 0) return;
 				Graphics2D ctx = (Graphics2D) g.create();
+				Color bg = color.get();
 				Color clear = new Color(bg.getRed(), bg.getGreen(), bg.getBlue(), 0);
 				ctx.setPaint(new GradientPaint(0, 0, bg, 0, height, clear));
 				ctx.fillRect(0, 0, viewport.getWidth(), height);
