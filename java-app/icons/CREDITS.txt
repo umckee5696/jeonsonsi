@@ -1,0 +1,36 @@
+식당 사진 출처: Unsplash (https://unsplash.com)
+라이선스: Unsplash License (https://unsplash.com/license) — 무료, 출처 표시 의무 없음
+변경: 가운데를 정사각형으로 자르고 크기를 줄임
+
+food_korean.jpg  국밥(온담 국밥)  https://images.unsplash.com/photo-1645530656505-1b8a4057889b
+food_western.jpg  파스타(오르조 키친)  https://images.unsplash.com/photo-1600803907087-f56d462fd26b
+food_snack.jpg  떡볶이(달밤 분식)  https://images.unsplash.com/photo-1679581083578-94eae6e8d7a4
+food_jjajang.jpg  짜장면(홍반점)  https://images.unsplash.com/photo-1621023139182-25cf0000d2b5
+food_sushi.jpg  초밥(스시 하루)  https://images.unsplash.com/photo-1514190051997-0f6f39ca5cde
+food_chicken.jpg  치킨(바삭 치킨)  https://images.unsplash.com/photo-1764018292116-003fd7d1a0ba
+food_cafe.jpg  치즈케이크(모퉁이 카페)  https://images.unsplash.com/photo-1701086553413-28c7d408a86f
+food_gimbap.jpg  김밥(한결 김밥)  https://images.unsplash.com/photo-1709741123566-4083be97eb35
+food_burger.jpg  버거(버거 스테이션)  https://images.unsplash.com/photo-1607013251379-e6eecfffe234
+food_bibimbap.jpg  비빔밥(소담 비빔밥)  https://images.unsplash.com/photo-1774428755031-0991c8901f08
+
+아이콘 출처: Thiings (https://www.thiings.co)
+이용 조건: 출처 표시, 비상업적 사용 (학교 과제용)
+변경: 투명 여백을 잘라 정사각형으로 맞추고 크기를 줄임
+
+  clock.png  https://www.thiings.co/things/alarm-clock
+  wallet.png  https://www.thiings.co/things/wallet
+  spray.png  https://www.thiings.co/things/spray-bottle
+  megaphone.png  https://www.thiings.co/things/megaphone
+  chair.png  https://www.thiings.co/things/chair
+  bowl.png  https://www.thiings.co/things/chinese-bowl
+  rider.png  https://www.thiings.co/things/delivery-rider
+  snowflake.png  https://www.thiings.co/things/snowflake
+  crushedbox.png  https://www.thiings.co/things/crushed-cardboard-box
+  receipt.png  https://www.thiings.co/things/receipt
+  mappin.png  https://www.thiings.co/things/map-pin
+  calendar.png  https://www.thiings.co/things/calendar
+  thumbdown.png  https://www.thiings.co/things/thumbs-down
+  bell.png  https://www.thiings.co/things/service-bell
+  bulb.png  https://www.thiings.co/things/lightbulb
+  store.png  https://www.thiings.co/things/shop
+  profile.png  https://www.thiings.co/things/girl

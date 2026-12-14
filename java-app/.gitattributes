@@ -1,0 +1,7 @@
+*.java text eol=lf
+*.bat text eol=crlf
+*.command text eol=lf
+*.txt text eol=lf
+.project text eol=lf
+.classpath text eol=lf
+*.prefs text eol=lf
