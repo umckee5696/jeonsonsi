@@ -46,7 +46,7 @@ class RestaurantList {
 	// SORTS의 mode번 기준으로 정렬한 새 목록. 같은 값이면 거리, 그다음 ID 순서로 놓아 매번 같은 순서가 된다.
 	// 불편 언급은 비율로 비교한다 (리뷰가 많은 식당만 불리해지지 않게). 분석한 리뷰가 없는 식당은 맨 뒤
 	ArrayList<Restaurant> sorted(ArrayList<Restaurant> items, int mode) {
-		if (guest(mode)) throw new IllegalArgumentException("손님 후기 집계가 필요합니다");
+		if (guest(mode)) throw new IllegalArgumentException("정령들의 후기 집계가 필요합니다");
 		return sorted(items, mode, java.util.Map.of());
 	}
 

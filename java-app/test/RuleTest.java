@@ -17,6 +17,57 @@ public class RuleTest {
 		File dir = Files.createTempDirectory("jeonsonsi-test").toFile();
 		RestaurantList list = sampleList(dir);
 
+		ShopVoices ranked = new ShopVoices("A", List.of(
+				exp("A",UseMode.VISIT,D,"맛"),exp("A",UseMode.VISIT,D,"좌석"),
+				exp("A",UseMode.VISIT,D.plusDays(2),"가격"),exp("A",UseMode.VISIT,D.plusDays(1),"좌석")));
+		check("정령 후기 빈도 우선, 동률은 최신순",List.copyOf(ranked.getItemCounts().keySet()).equals(List.of("좌석","가격","맛")));
+		Restaurant external = new Restaurant("X","테스트","한식",0,null,new String[0],0,0,"Z1");
+		for (int i : new int[]{0,2,1,3}) {
+			ExternalReview review = new ExternalReview("r"+i,D.plusDays(i).toString(),"방문",0,"글");
+			review.addMark(new String[]{"맛","좌석","좌석","가격"}[i],"글");
+			external.addReview(review);
+		}
+		check("외부 후기 빈도 우선, 동률은 최신순",List.copyOf(external.itemCounts().keySet()).equals(List.of("좌석","가격","맛")));
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			for (SpiritStage stage : SpiritStage.values()) {
+				var heading = SpiritScreen.stageHeading(stage);
+				boolean fits = true;
+				// 창 너비 360, 353, 340px에서 정령 그림과 여백을 제외한 제목 폭, 이후 다시 확대
+				for (int width : new int[]{184,177,164,260}) {
+					heading.setSize(width,heading.getPreferredSize().height);
+					fits &= heading.getPreferredSize().width <= width;
+				}
+				check(stage.getTitle()+" 이름 전체 표시 및 크기 복원",fits && heading.getFont().getSize()==21);
+			}
+			var panel = new javax.swing.JPanel();
+			ReviewTopics.addTo(panel, Map.of("맛",1,"가격",1), (k,n)->new javax.swing.JLabel(k));
+			check("두 항목은 버튼 생략",panel.getComponentCount()==3);
+			panel.removeAll();
+			ReviewTopics.addTo(panel,ranked.getItemCounts(),(k,n)->new javax.swing.JLabel(k));
+			var button = (javax.swing.JButton)panel.getComponent(panel.getComponentCount()-1);
+			var extra = panel.getComponent(3);
+			check("나머지 항목 기본 숨김",!extra.isVisible());
+			button.doClick(0);
+			check("나머지 항목 펼치기",extra.isVisible() && panel.getComponent(panel.getComponentCount()-1)==button);
+			button.doClick(0);
+			check("나머지 항목 접기",!extra.isVisible());
+		});
+
+		for (String key : UseMode.DELIVERY.getItems()) {
+			String[] options = ComplaintLevels.of(UseMode.DELIVERY,key);
+			check("배달 질문 및 선택지 "+key, ComplaintLevels.deliveryQuestion(key).endsWith("?")
+					&& options.length==(key.equals("배달 지연") ? 4 : 3) && java.util.Arrays.stream(options).noneMatch(t -> t.contains("다시 가기")));
+		}
+		Experience deliveryHygiene = new Experience("h1","A",UseMode.DELIVERY,D,List.of("위생"),Map.of("위생","다시 가기 어려워요"),"");
+		Experience visitHygiene = new Experience("h2","A",UseMode.VISIT,D,List.of("위생"),Map.of("위생","다시 가기 어려워요"),"");
+		var hygiene = new ShopVoices("A",List.of(deliveryHygiene,visitHygiene)).levelsOf("위생");
+		check("과거 위생 응답 구분", deliveryHygiene.hasAllLevels() && visitHygiene.hasAllLevels()
+				&& deliveryHygiene.answerText().contains("다시 주문") && visitHygiene.answerText().contains("다시 가기")
+				&& hygiene.size()==4 && hygiene.get("다시 주문하기가 망설여져요")==1 && hygiene.get("다시 가기 어려워요")==1);
+		check("과거 배달 지연 응답",new Experience("late","A",UseMode.DELIVERY,D,List.of("배달 지연"),
+				Map.of("배달 지연","20~40분 늦음"),"").hasAllLevels());
+		testDistributions();
+
 		// 1. 첫 방문: 경험치 10, 불 켜짐
 		AppState s = newState(list, new File(dir, "t1.txt"));
 		ProgressService.Change c = s.submit(exp("A", UseMode.VISIT, D, Experience.GOOD));
@@ -74,6 +125,27 @@ public class RuleTest {
 		v.submit(exp("A", UseMode.VISIT, D.plusDays(1), Experience.GOOD));
 		v.submit(new Experience(Experience.newId(), "A", UseMode.VISIT, D.plusDays(2), List.of("웨이팅", "가격"),
 				Map.of("웨이팅", "30분 넘게", "가격", "조금 비싸요"), "줄이 길었어요"));
+		Experience multi = new Experience("multi","A",UseMode.VISIT,D,List.of("맛","가격"),"두 메뉴를 먹었어요");
+		Experience note = new Experience("note","A",UseMode.DELIVERY,D.plusDays(1),List.of(Experience.FORGOT),"포장이 깔끔했어요");
+		ShopVoices stories = new ShopVoices("A",List.of(multi,note,
+				new Experience("empty","A",UseMode.VISIT,D,List.of(Experience.GOOD),"　"),
+				new Experience("other","B",UseMode.VISIT,D,List.of(Experience.GOOD),"다른 가게")));
+		check("가게별 자유 후기 최신순 및 복수 항목 중복 제외",stories.getWithText().equals(List.of(note,multi)));
+		Experience praise = new Experience("praise","A",UseMode.VISIT,D.plusDays(2),List.of(Experience.GOOD),"좋아요");
+		Experience old = new Experience("old","A",UseMode.VISIT,D.minusDays(1),List.of("맛"),"조금 짜요");
+		ShopVoices mixed = new ShopVoices("A",List.of(old,note,praise,multi));
+		check("전체 최신순",mixed.stories(ShopVoices.Order.LATEST,java.util.Set.of()).equals(List.of(praise,note,multi,old)));
+		check("전체 오래된순",mixed.stories(ShopVoices.Order.OLDEST,java.util.Set.of()).equals(List.of(old,multi,note,praise)));
+		var keys = java.util.Set.of("맛","가격");
+		check("여러 항목 중 하나 이상, 중복 없이",mixed.stories(ShopVoices.Order.LATEST,keys).equals(List.of(multi,old)));
+		check("필터 유지와 오래된순",mixed.stories(ShopVoices.Order.OLDEST,keys).equals(List.of(old,multi)));
+		check("방문 배달 전체 항목과 빈 항목",mixed.storyCounts().size()==14 && mixed.storyCounts().get("배달 지연")==0);
+		check("배달 글만",mixed.stories(ShopVoices.Order.LATEST,java.util.Set.of(),UseMode.DELIVERY).equals(List.of(note)));
+		check("방문 항목과 정렬",mixed.stories(ShopVoices.Order.OLDEST,keys,UseMode.VISIT).equals(List.of(old,multi)));
+		check("배달 필터 항목별 글 수",mixed.storyCounts(UseMode.DELIVERY).get("맛")==0);
+		check("글 건수 순",mixed.storyCounts().keySet().iterator().next().equals("맛") && mixed.storyCounts().get("맛")==2);
+		ShopVoices onlyNote = new ShopVoices("A",List.of(note));
+		check("기억 안 나요 글은 통계와 별도로 표시",onlyNote.getValid()==0 && onlyNote.getWithText().size()==1);
 		ShopVoices sv = v.voicesOf("A");
 		check("응답 전체 3건", sv.getTotal() == 3);
 		check("유효 응답 2건 (기억 안 나요 제외)", sv.getValid() == 2);
@@ -135,6 +207,17 @@ public class RuleTest {
 		check("최신순 정렬", a.getReviews().get(0).getDate().equals("2026-11-02"));
 		check("분석 수 300 상한", a.getAnalyzed() == 300);
 		check("분석 0건 가게", list.find("C").getAnalyzed() == 0 && list.find("C").getMentionRate() < 0);
+		AppState checked = new AppState(list, new MapLayout(), List.of(), new VoteFile());
+		checked.setRealData(true);
+		File noText = new File(dir, "confirmed-no-text.txt");
+		checked.loadConfirmedNoText(noText);
+		check("수집 결과만 비어 있으면 글 후기 없음으로 확정하지 않음", !checked.hasNoNaverText(list.find("C")));
+		Files.writeString(noText.toPath(), "C\nA\n");
+		checked.loadConfirmedNoText(noText);
+		check("글 후기 없음 확인", checked.hasNoNaverText(list.find("C")));
+		check("확인 후 글이 수집되면 분석값 우선", !checked.hasNoNaverText(a));
+		checked.setRealData(false);
+		check("가상 식당에는 네이버 확인 기록 미적용", !checked.hasNoNaverText(list.find("C")));
 
 		Restaurant few = new Restaurant("D", "소수", "한식", 1, null, new String[0], 0, 0, "Z1");
 		few.setAnalyzed(9);
@@ -288,6 +371,48 @@ public class RuleTest {
 					+ "식당|C|다다 식당|중식|300|-|-|300|300|Z1\n분석|0\n");
 		}
 		return new ReviewFile(f).read();
+	}
+
+	private static void testDistributions() throws Exception {
+		var voices = new ShopVoices("A",List.of(
+				Experience.parse("1","A",UseMode.VISIT,D,"웨이팅=10분 미만,맛=조금 아쉬웠어요",""),
+				Experience.parse("2","A",UseMode.VISIT,D,"웨이팅=10~30분","점심 대기"),
+				exp("A",UseMode.VISIT,D,Experience.GOOD),
+				exp("A",UseMode.VISIT,D,Experience.FORGOT),
+				Experience.parse("3","A",UseMode.DELIVERY,D,"배달 지연=10~19분 늦었어요,맛=조금 아쉬웠어요",""),
+				exp("A",UseMode.DELIVERY,D,Experience.GOOD),
+				exp("A",UseMode.DELIVERY,D,Experience.FORGOT),
+				exp("B",UseMode.DELIVERY,D,"배달 지연")));
+		check("방문 전용 항목 분모",voices.validFor("웨이팅")==3 && voices.validFor("서비스")==3);
+		check("배달 전용 항목 분모",voices.validFor("배달 지연")==2 && voices.validFor("포장 불량")==2);
+		check("공통 항목 분모",voices.validFor("맛")==5 && voices.validFor("위생")==5
+				&& voices.validFor("음식량")==5 && voices.validFor("가격")==5);
+		check("유효 후기 기준 비율",voices.getBad()==3 && voices.getValid()==5
+				&& VoicesScreen.percent(voices.getItemCounts().get("웨이팅"),voices.validFor("웨이팅"))==67
+				&& VoicesScreen.percent(voices.getItemCounts().get("배달 지연"),voices.validFor("배달 지연"))==50);
+		check("웨이팅 구간 순서와 빈 구간",List.copyOf(voices.levelsOf("웨이팅").keySet()).equals(
+				List.of("10분 미만","10~30분","30분 넘게")) && List.copyOf(voices.levelsOf("웨이팅").values()).equals(List.of(1,1,0)));
+		check("배달 지연 네 구간",List.copyOf(voices.levelsOf("배달 지연").values()).equals(List.of(0,1,0,0)));
+		check("글 없는 응답 포함, 관련 글은 별도",voices.getItemCounts().get("웨이팅")==2 && voices.storyCounts().get("웨이팅")==1);
+		check("공통 선택지 합산",List.copyOf(voices.levelsOf("맛").values()).equals(List.of(2,0,0)));
+		var old = new ShopVoices("A",List.of(
+				Experience.parse("4","A",UseMode.VISIT,D,"웨이팅=10분 이내",""),
+				Experience.parse("5","A",UseMode.DELIVERY,D,"배달 지연=10~20분 늦음",""),
+				Experience.parse("6","A",UseMode.VISIT,D,"웨이팅","")));
+		check("예전 시간 구간 보존",old.levelsOf("웨이팅").get("10분 이내")==1 && old.levelsOf("웨이팅").get("10분 미만")==0
+				&& old.levelsOf("배달 지연").get("10~20분 늦었어요")==1 && old.levelsOf("배달 지연").get("10~19분 늦었어요")==0);
+		check("세부 답 없는 과거 기록",old.levelsOf("웨이팅").get("세부 응답 없음")==1);
+		for (ShopVoices data : List.of(voices,old))
+			data.getItemCounts().forEach((key,n) -> check(key+" 분포 합계",data.levelsOf(key).values().stream().mapToInt(Integer::intValue).sum()==n));
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			for (String key : voices.storyCounts().keySet()) {
+				var chart = VoicesScreen.distribution(voices,key);
+				chart.setSize(282,chart.getPreferredSize().height);
+				chart.doLayout();
+				var bars = (javax.swing.JPanel)chart.getComponent(1);
+				check(key+" 분포 표시 폭과 행 수",bars.getWidth()>=64 && bars.getComponentCount()==voices.levelsOf(key).size());
+			}
+		});
 	}
 
 	private static AppState newState(RestaurantList list, File store) throws Exception {

@@ -19,6 +19,18 @@ class ReviewFile {
 	}
 
 	RestaurantList read() throws IOException {
+		return read(false);
+	}
+
+	// 원문이 있으면 기존의 분류 결과를 섞지 않고 식당 정보만 사용한다.
+	RestaurantList readWithRaw(File raw) throws IOException {
+		if (!raw.exists()) return read();
+		RestaurantList list = read(true);
+		new NaverReviews().load(raw, list);
+		return list;
+	}
+
+	private RestaurantList read(boolean shopsOnly) throws IOException {
 		RestaurantList list = new RestaurantList();
 		Restaurant restaurant = null;
 		BufferedReader in = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8));   // 윈도우에서도 한글이 깨지지 않게 UTF-8로 읽는다
@@ -30,6 +42,7 @@ class ReviewFile {
 				line = line.trim();
 				if (line.isEmpty() || line.startsWith("#")) continue;
 				String[] p = line.split("\\|");
+				if (shopsOnly && !p[0].equals("식당")) continue;
 				try {
 					switch (p[0]) {
 						case "식당":

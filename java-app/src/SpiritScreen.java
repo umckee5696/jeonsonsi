@@ -246,6 +246,29 @@ class SpiritScreen extends JPanel {
 		SwingUtilities.invokeLater(() -> ((JViewport) box.getParent()).setViewPosition(new Point(0, 0)));
 	}
 
+	// 정령 그림과 여백을 빼고 실제 배정된 폭에 맞춘다. 창을 키우면 원래 크기까지 복원한다.
+	static JLabel stageHeading(SpiritStage stage) {
+		String name = "Lv." + (stage.ordinal()+1) + " " + stage.getTitle() + " 정령";
+		JLabel label = new JLabel(name, SwingConstants.RIGHT) {
+			@Override public void setBounds(int x, int y, int width, int height) {
+				if (width > 0 && width != getWidth()) {
+					int size = 21;
+					while (size > 14 && getFontMetrics(Style.font(size,true)).stringWidth(name) > width)
+						size--;
+					if (getFont().getSize() != size) setFont(Style.font(size,true));
+				}
+				super.setBounds(x,y,width,height);
+			}
+		};
+		label.setFont(Style.font(21,true));
+		label.setForeground(Color.WHITE);
+		label.setAlignmentX(LEFT_ALIGNMENT);
+		int height = label.getPreferredSize().height;
+		label.setMinimumSize(new Dimension(0,height));
+		label.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));
+		return label;
+	}
+
 	private void render() {
 		ProgressService p = state.progress();
 		SpiritStage stage = profileStage();
@@ -268,11 +291,7 @@ class SpiritScreen extends JPanel {
 		hero.add(big, BorderLayout.EAST);
 		JPanel info = column();
 		info.add(Box.createVerticalGlue());
-		String name = "Lv." + (stage.ordinal()+1) + " " + stage.getTitle() + " 정령";
-		JLabel headingLabel = Style.text(name, 21, true, Color.WHITE);
-		for (int size=20; size>=14 && headingLabel.getPreferredSize().width>184; size--)
-			headingLabel.setFont(Style.font(size,true));
-		info.add(headingLabel);
+		info.add(stageHeading(stage));
 		info.add(Box.createVerticalStrut(9));
 		SpiritStage next = preview == null ? stage.next() : null;
 		target = next;
@@ -441,7 +460,16 @@ class SpiritScreen extends JPanel {
 		}
 		if(e.getAnswers().size()>shown)
 			tags.add(Style.text("  +"+(e.getAnswers().size()-shown),11,true,Style.SUB));
-		body.add(tags,BorderLayout.SOUTH);
+		JPanel caption=new JPanel(new BorderLayout(7,0));
+		caption.setOpaque(false);
+		caption.add(tags,BorderLayout.WEST);
+		if(!e.getText().isBlank()){
+			JLabel preview=Style.text("",12,false,Style.SUB);
+			preview.putClientProperty("html.disable",Boolean.TRUE);
+			preview.setText(e.getText().strip().replaceAll("\\s+"," "));
+			caption.add(preview,BorderLayout.CENTER);
+		}
+		body.add(caption,BorderLayout.SOUTH);
 		summary.add(body);
 		Chevron arrow=new Chevron(Chevron.Dir.DOWN,Style.SUB);
 		summary.add(arrow,BorderLayout.EAST);

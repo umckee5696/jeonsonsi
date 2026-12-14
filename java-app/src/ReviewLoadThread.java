@@ -19,7 +19,8 @@ class ReviewLoadThread extends Thread {
 			java.util.List<Experience> samples;
 			VoteFile votes = new VoteFile();
 			if (real) {
-				list = new ReviewFile(AppPath.file("real-data", "reviews.txt")).read();
+				list = new ReviewFile(AppPath.file("real-data", "reviews.txt"))
+						.readWithRaw(AppPath.file("real-data", "naver-raw.tsv"));
 				layout = MapLayout.read(AppPath.file("real-data", "layout.txt"));
 				samples = SampleFeedback.create(list, votes);
 			} else {
@@ -30,6 +31,7 @@ class ReviewLoadThread extends Thread {
 			}
 			AppState state = new AppState(list, layout, samples, votes);   // 둘러보기로 시작
 			state.setRealData(real);
+			if (real) state.loadConfirmedNoText(AppPath.file("real-data", "confirmed-no-text.txt"));
 			// 가상 식당 기록(S001…)이 실제 식당에 섞이지 않게 자료마다 기록 폴더를 나눈다
 			AccountService accounts = new AccountService(AppPath.file("user-data"), new EmailVerifier(), real ? "hansung" : null);
 			User remembered = accounts.remembered();   // 로그아웃하지 않았으면 그대로 로그인
