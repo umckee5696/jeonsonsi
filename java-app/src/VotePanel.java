@@ -5,38 +5,42 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
 // 불편 항목 아래의 "요즘은 어때요?" 칸: 최근 손님이 세 버튼 중 하나를 고른다.
-// 수집한 리뷰의 불편 비율과는 따로 센다
+// 외부 리뷰 건수, 전손시 리뷰와는 따로 세고, 경험치도 주지 않는다 (아무 가게에나 누를 수 있으므로)
 class VotePanel extends JPanel {
 	static final Color NOW = new Color(232, 74, 38);       // 지금도 그래요: 붉은 주황
 	static final Color GOOD = new Color(134, 142, 150);    // 저는 좋았어요: 중립 회색
 	static final Color BETTER = new Color(0, 168, 84);     // 최근에 나아졌어요: 초록
 
-	private static final String[] LABELS = {"지금도 그래요", "저는 좋았어요", "최근에 나아졌어요"};
-	private static final String[] SHORT = {"지금도 그래요", "좋았어요", "나아졌어요"};
+	private static final String[] LABELS = Votes.LABELS;
 	private static final Color[] COLORS = {NOW, GOOD, BETTER};
 
-	private final Votes votes;           // 항목이 가진 숫자 (Weakness에 하나만 있다)
-	private final String visitor;
-	private final AppFrame app;          // 버튼을 누르면 저장해 달라고 부탁할 창
+	private final Votes votes;           // 이 식당·항목의 숫자 (AppState가 갖고 있다)
+	private final AppState state;
+	private final String shopId, item;
+	private final AppFrame app;          // 저장에 실패하면 안내를 띄워 달라고 부탁할 창
 	private final Bar bar = new Bar();
-	private final JLabel line;
+	private final JLabel totalLabel;
 	private final Choice[] buttons = new Choice[3];
 
-	VotePanel(Votes votes, String visitor, AppFrame app) {
-		this.votes = votes;
-		this.visitor = visitor;
+	VotePanel(AppState state, String shopId, String item, AppFrame app) {
+		this.state = state;
+		this.shopId = shopId;
+		this.item = item;
+		this.votes = state.votesOf(shopId, item);
 		this.app = app;
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		setAlignmentX(LEFT_ALIGNMENT);
 		setBorder(new EmptyBorder(14, 0, 0, 0));
 
-		add(Style.text("요즘은 어때요?", 14, true, Style.INK));
+		JPanel heading = Style.row();
+		heading.add(Style.text("요즘은 어때요?", 14, true, Style.INK));
+		heading.add(Box.createHorizontalStrut(8));
+		totalLabel = Style.text("", 11, false, Style.SUB);
+		heading.add(totalLabel);
+		add(heading);
 		add(Box.createVerticalStrut(8));
 		add(bar);
-		add(Box.createVerticalStrut(6));
-		line = Style.text(" ", 11, false, Style.SUB);
-		add(line);
 		add(Box.createVerticalStrut(10));
 
 		JPanel row = new JPanel(new GridLayout(1, 3, 6, 0));
@@ -51,16 +55,21 @@ class VotePanel extends JPanel {
 		refresh();
 	}
 
-	// 숫자 계산은 Votes가 한다. 바뀌었을 때만 다시 그리고 저장을 부탁한다 (같은 버튼을 다시 누르면 그대로)
+	// 선택과 저장은 AppState가 한다. 바뀌었을 때만 다시 그린다 (같은 버튼을 다시 누르면 그대로)
 	private void choose(int i) {
-		if (!votes.choose(i)) return;
+		try {
+			if (!state.chooseVote(shopId, item, i)) return;
+			app.playSave();
+		} catch (java.io.IOException e) {
+			app.showToast("투표를 저장하지 못했어요. 다시 눌러 주세요");
+		} catch (IllegalStateException e) {
+			app.requireLogin();   // 둘러보기 중에는 투표할 수 없다
+		}
 		refresh();
-		app.saveVotes();
 	}
 
 	private void refresh() {
-		line.setText("최근 " + visitor + " " + votes.getTotal() + "명 · " + SHORT[0] + " " + votes.getCount(0)
-				+ " · " + SHORT[1] + " " + votes.getCount(1) + " · " + SHORT[2] + " " + votes.getCount(2));
+		totalLabel.setText(votes.getTotal() + "명 참여");
 		bar.repaint();
 		for (Choice b : buttons) b.repaint();
 	}
@@ -133,7 +142,13 @@ class VotePanel extends JPanel {
 			g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
 
 			// 아이콘: 색 원 안에 흰 선으로 그린다
-			int d = 20, cx = w / 2, cy = 8 + d / 2;
+			String count = votes.getCount(index) + "명";
+			g2.setFont(Style.font(14, true));
+			FontMetrics numbers = g2.getFontMetrics();
+			int d = 20, gap = 5, cy = 18;
+			int cx = (w - gap - numbers.stringWidth(count)) / 2;
+			g2.setColor(Style.INK);
+			g2.drawString(count, cx + d / 2 + gap, cy + (numbers.getAscent() - numbers.getDescent()) / 2);
 			g2.setColor(c);
 			g2.fillOval(cx - d / 2, cy - d / 2, d, d);
 			g2.setColor(Color.WHITE);

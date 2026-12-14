@@ -36,6 +36,15 @@ class DragScroll implements java.awt.event.AWTEventListener {
 				if (sp == null) { viewport = null; return; }
 				if (bounce != null) bounce.stop();
 				if (fling != null) fling.stop();
+				// 분류처럼 자체 이동 영역에서 시작한 드래그는 바깥 목록을 당기지 않는다.
+				JViewport inner = hit instanceof JViewport v ? v
+						: (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, hit);
+				if (inner != null && inner != sp.getViewport()) {
+					setOver(sp.getViewport(), 0);
+					viewport = null;
+					dragging = false;
+					return;
+				}
 				viewport = sp.getViewport();
 				samples.clear();
 				start = e.getLocationOnScreen();

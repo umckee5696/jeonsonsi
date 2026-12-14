@@ -5,6 +5,18 @@ import javax.swing.*;
 class StatusBar extends JComponent {
 	private final Font font;
 	private Color bg = Color.WHITE;   // 화면마다 머리 색과 이어지게 바꾼다
+	private boolean dark;             // 어두운 바탕(지도)이면 글자를 밝게
+	private String note;              // 가운데 작은 표시 (시연 모드일 때)
+
+	void setDark(boolean d) {
+		dark = d;
+		repaint();
+	}
+
+	void setNote(String n) {
+		note = n;
+		repaint();
+	}
 
 	void setBackgroundColor(Color c) {
 		bg = c;
@@ -23,7 +35,7 @@ class StatusBar extends JComponent {
 		g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 		g2.setColor(bg);
 		g2.fillRect(0, 0, getWidth(), getHeight());
-		Color ink = new Color(25, 28, 32);
+		Color ink = dark ? new Color(236, 232, 248) : new Color(25, 28, 32);
 		g2.setColor(ink);
 		g2.setFont(font);
 		g2.drawString("12:45", 18, 19);
@@ -44,6 +56,16 @@ class StatusBar extends JComponent {
 		g2.fillRect(x + 63, 12, 2, 5);
 		g2.setFont(font.deriveFont(11f));
 		g2.drawString("78%", x + 68, 19);
+		if (note != null) {
+			// 시연 모드: 펀치홀 오른쪽에 주황 알약으로 표시한다
+			g2.setFont(font.deriveFont(10f));
+			int w = g2.getFontMetrics().stringWidth(note) + 12;
+			int nx = getWidth() / 2 + 12;
+			g2.setColor(Style.BRAND);
+			g2.fillRoundRect(nx, 6, w, 16, 16, 16);
+			g2.setColor(Color.WHITE);
+			g2.drawString(note, nx + 6, 18);
+		}
 		g2.dispose();
 	}
 }

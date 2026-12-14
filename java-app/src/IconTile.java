@@ -10,7 +10,7 @@ class IconTile extends JComponent {
 	static {
 		String[][] m = {
 			{"웨이팅", "clock"}, {"가격", "wallet"}, {"소음", "megaphone"}, {"위생", "spray"}, {"좌석", "chair"},
-			{"음식량", "bowl"}, {"배달 지연", "rider"}, {"음식 식음", "snowflake"}, {"포장 불량", "crushedbox"},
+			{"음식량", "bowl"}, {"배달 지연", "rider"}, {"음식 식음", "snowflake"}, {"포장 불량", "crushedbox"}, {"포장", "crushedbox"},
 			{"최소 주문 금액", "receipt"}, {"위치", "mappin"}, {"영업", "calendar"}, {"맛", "thumbdown"},
 			{"서비스", "bell"}, {"특이점", "bulb"}, {"가게", "store"}
 		};

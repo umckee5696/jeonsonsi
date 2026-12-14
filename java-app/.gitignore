@@ -2,3 +2,7 @@
 /votes.txt
 /.idea/
 *.iml
+/bin-test/
+/user-data/
+*.tmp
+/real-data/

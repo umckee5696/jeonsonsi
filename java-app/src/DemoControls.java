@@ -1,0 +1,115 @@
+import java.awt.*;
+import java.io.IOException;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+
+final class DemoControls extends JPopupMenu {
+	private final AppFrame app;
+	private final AppState state;
+	private final JPanel panel = new JPanel();
+	private interface Action { void run() throws IOException; }
+
+	DemoControls(AppFrame app, AppState state) {
+		this.app = app;
+		this.state = state;
+		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+		panel.setBackground(Color.WHITE);
+		panel.setBorder(new EmptyBorder(12,14,12,14));
+		add(panel);
+		ProgressService p = state.progress();
+		title("정령  ·  " + p.getStage().getTitle() + "   " + p.getXp() + " XP");
+		JPanel spirits = grid(4);
+		for (SpiritStage s : SpiritStage.values())
+			spirits.add(button(s.getTitle(), s==p.getStage(), () -> {
+				state.demoSpirit(s);
+				showSpirit();
+			}));
+		JPanel gain = grid(2);
+		gain.add(button("경험치 +10", false, () -> {
+			state.demoGain();
+			showSpirit();
+		}));
+		JButton up = button("다음 단계로", false, () -> {
+			state.demoLevelUp();
+			showSpirit();
+		});
+		up.setEnabled(p.getStage().next()!=null);
+		gain.add(up);
+		title("지도  ·  불 켜진 가게 " + p.getLitCount() + "곳");
+		JPanel maps = grid(5);
+		int[] counts = {0, 5, 15, 25, 40};
+		for (int i=0; i<counts.length; i++) {
+			int count = counts[i];
+			maps.add(button((i+1)+"단계", MapMilestone.stage(p.getLitCount())==i+1, () -> showMap(count)));
+		}
+		JPanel actions = grid(2);
+		actions.add(button("전체 점등", false, () -> showMap(state.getList().size())));
+		actions.add(button("모션 다시보기", false, () -> app.previewEffect(state.progress().getStage())));
+		panel.add(Box.createVerticalStrut(10));
+		panel.add(Style.divider());
+		JPanel bottom = grid(2);
+		bottom.add(button("추가 설정", false, () -> app.openDemoMenu()));
+		JButton end = button("시연 종료", state.isDemo(), () -> {
+			state.endDemo();
+			app.showToast("시연을 종료했어요");
+		});
+		end.setEnabled(state.isDemo());
+		bottom.add(end);
+	}
+
+	private void showMap(int count) throws IOException {
+		state.demoMap(count);
+		if (!"map".equals(app.getScreenName())) app.showToast("불 켜진 가게 " + count + "곳");
+	}
+
+	private void showSpirit() {
+		ProgressService progress = state.progress();
+		if ("map".equals(app.getScreenName())) app.previewEffect(progress.getStage());
+		else if (!"spirit".equals(app.getScreenName()))
+			app.showToast(progress.getStage().getTitle() + " 정령 · " + progress.getXp() + " XP");
+	}
+
+	private void title(String text) {
+		panel.add(Box.createVerticalStrut(6));
+		panel.add(Style.text(text,13,true,Style.INK));
+	}
+
+	private JPanel grid(int columns) {
+		JPanel grid = new JPanel(new GridLayout(0,columns,4,4));
+		grid.setOpaque(false);
+		grid.setAlignmentX(LEFT_ALIGNMENT);
+		panel.add(Box.createVerticalStrut(7));
+		panel.add(grid);
+		return grid;
+	}
+
+	private JButton button(String text, boolean active, Action action) {
+		JButton b = new MotionButton(text) {
+			@Override protected void paintComponent(Graphics graphics) {
+				Graphics2D g=(Graphics2D)graphics.create();
+				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+				g.setColor(active ? Style.INK : new Color(243,245,248));
+				g.fillRoundRect(0,0,getWidth(),getHeight(),12,12);
+				g.dispose();
+				super.paintComponent(graphics);
+			}
+		};
+		b.setPreferredSize(new Dimension(52,32));
+		b.setContentAreaFilled(false);
+		b.setBorder(new EmptyBorder(0,0,0,0));
+		b.setFont(Style.font(11,true));
+		b.setForeground(active ? Color.WHITE : Style.INK);
+		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		b.addActionListener(e -> {
+			setVisible(false);
+			try { action.run(); }
+			catch (IOException ex) { app.showToast("시연 기록을 변경하지 못했어요"); }
+		});
+		return b;
+	}
+
+	void open(JButton anchor) {
+		setPopupSize(312,getPreferredSize().height);
+		show(anchor,anchor.getWidth()-312,-getPreferredSize().height-6);
+	}
+}
