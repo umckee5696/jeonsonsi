@@ -6,9 +6,10 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.List;
 import javax.swing.*;
 
-// 빛으로 밝힌 대학가: 정문~역 큰길의 밤 약도 위에 식당을 놓고, 내가 다녀온 가게에 불을 켠다.
+// 정령의 지도: 정문~역 큰길의 밤 약도 위에 식당을 놓고, 내가 다녀온 가게에 불을 켠다.
 // 불을 켤 때마다 그 가게 둘레가 물들고, 이정표마다 장식이 더해져 거리 그림이 점점 달라진다.
 //  - 바탕(길·건물·장식·불)은 지도 크기의 그림 한 장에 미리 그려 두고, 기록이 바뀔 때만 다시 그린다
 //  - 화면에는 그 그림을 확대·이동해서 그리고, 글씨와 불 켜기 연출만 매번 그린다
@@ -28,6 +29,16 @@ class NeighborhoodMapPanel extends JComponent {
 
 	private double camX, camY, scale = -1;   // 화면 가운데에 오는 지도 좌표와 배율
 	private Restaurant selected;
+	private List<Restaurant> hovered = List.of(), choices = List.of();
+	List<Restaurant> choices() { return choices; }
+	List<Restaurant> hovered() { return hovered; }
+
+	private void hover(List<Restaurant> hits) {
+		if (hovered.equals(hits)) return;
+		hovered = hits;
+		setCursor(Cursor.getPredefinedCursor(hits.isEmpty() ? Cursor.DEFAULT_CURSOR : Cursor.HAND_CURSOR));
+		repaint();
+	}
 	private long selectionStart;
     private Rectangle toolBounds, cardBounds;
 
@@ -57,7 +68,12 @@ class NeighborhoodMapPanel extends JComponent {
 		});
 		setOpaque(true);
 		MouseAdapter m = new MouseAdapter() {
+			@Override public void mouseMoved(MouseEvent e) {
+				if (!isAnimating()) hover(shopsAt(e.getPoint()));
+			}
+			@Override public void mouseExited(MouseEvent e) { hover(List.of()); }
 			@Override public void mousePressed(MouseEvent e) {
+				hover(List.of());
 				if (isAnimating()) { pressAt = null; finishAnim(); return; }   // 연출 중에 누르면 바로 끝낸다
 				pressAt = e.getPoint();
 				pressCamX = camX;
@@ -76,9 +92,7 @@ class NeighborhoodMapPanel extends JComponent {
 			}
 			@Override public void mouseReleased(MouseEvent e) {
 				if (pressAt != null && !dragged) {
-					Restaurant hit = shopAt(e.getPoint());
-					if (hit != null && scale < fitScale() * 3) focus(hit);
-					else select(hit);
+					choose(shopsAt(e.getPoint()));
 				}
 				pressAt = null;
 			}
@@ -103,7 +117,13 @@ class NeighborhoodMapPanel extends JComponent {
 	Restaurant getSelected() { return selected; }
 
 	void select(Restaurant r) {
-		selected = r;
+		choose(r == null ? List.of() : List.of(r));
+	}
+
+	private void choose(List<Restaurant> hits) {
+		hover(List.of());
+		choices = hits;
+		selected = hits.isEmpty() ? null : hits.get(0);
 		selectionStart = System.nanoTime();
 		if (onSelect != null) onSelect.run();
 		repaint();
@@ -117,6 +137,7 @@ class NeighborhoodMapPanel extends JComponent {
 	}
 
 	void fitAll() {
+		hover(List.of());
 		scale = fitScale();
 		camX = layout.width / 2.0;
 		camY = layout.height / 2.0;
@@ -133,6 +154,7 @@ class NeighborhoodMapPanel extends JComponent {
 	}
 
 	private void zoomAt(Point p, double k) {
+		hover(List.of());
 		if (isAnimating()) finishAnim();
 		if (scale < 0) fitAll();
 		double wx = camX + (p.x - getWidth() / 2.0) / scale, wy = camY + (p.y - getHeight() / 2.0) / scale;
@@ -162,14 +184,40 @@ class NeighborhoodMapPanel extends JComponent {
 	private double sx(double x) { return (x - camX) * scale + getWidth() / 2.0; }
 	private double sy(double y) { return (y - camY) * scale + getHeight() / 2.0; }
 
-	private Restaurant shopAt(Point p) {
-		Restaurant best = null;
-		double bestD = Math.max(15, scale * 38);
-		for (Restaurant r : state.getList().getAll()) {
-			double d = Point2D.distance(p.x, p.y, sx(scene.at(r).x), sy(scene.at(r).y));
-			if (d < bestD) { bestD = d; best = r; }
+	private double distance(Point p, Restaurant shop) {
+		Point q = scene.at(shop);
+		return p.distance(sx(q.x), sy(q.y));
+	}
+
+	private List<Restaurant> shopsAt(Point p) {
+		double radius = Math.max(15, Math.min(38, scale * 38));
+		List<Restaurant> hits = new java.util.ArrayList<>();
+		for (Restaurant shop : state.getList().getAll())
+			if (distance(p, shop) < radius) hits.add(shop);
+		hits.sort(java.util.Comparator.comparingDouble(shop -> distance(p, shop)));
+		return hits;
+	}
+
+	private void paintNames(Graphics2D g) {
+		if (hovered.isEmpty()) return;
+		Point q = scene.at(hovered.get(0));
+		g.setFont(Style.font(12, true));
+		FontMetrics fm = g.getFontMetrics();
+		int w = 0, h = hovered.size()*20+10;
+		for (Restaurant shop : hovered) w = Math.max(w, fm.stringWidth(shop.getName())+24);
+		w = Math.min(w, getWidth()-12);
+		int x = Math.max(6, Math.min(getWidth()-w-6, (int)sx(q.x)-w/2));
+		int y = (int)sy(q.y)-h-20;
+		if (y < 6) y = (int)sy(q.y)+20;
+		g.setColor(new Color(12,24,40,250));
+		g.fillRoundRect(x,y,w,h,16,16);
+		g.setColor(new Color(92,113,138));
+		g.drawRoundRect(x,y,w,h,16,16);
+		g.clipRect(x+6,y,w-12,h);
+		for (int i=0; i<hovered.size(); i++) {
+			g.setColor(i==0 ? new Color(255,205,126) : Color.WHITE);
+			g.drawString(hovered.get(i).getName(),x+12,y+20+i*20);
 		}
-		return best;
 	}
 
 	// ---------- 불 켜기 연출 ----------
@@ -180,6 +228,7 @@ class NeighborhoodMapPanel extends JComponent {
 		fitAll();
 		ensureBase();
 		reveal = scene.reveal(stage,baseLit);
+		reveal.prepareFinale(scale * (getGraphicsConfiguration()==null ? 1 : getGraphicsConfiguration().getDefaultTransform().getScaleX()));
 		animEnd = onEnd;
 		animStart = System.nanoTime();
 		timer.start();
@@ -201,6 +250,7 @@ class NeighborhoodMapPanel extends JComponent {
 	void finishAnim() {
 		timer.stop();
 		boolean active = isAnimating();
+		if(active) reveal.stopFinale();
 		reveal = null;
 		if(active) firePropertyChange("revealing",true,false);
 		Runnable end = animEnd;
@@ -307,7 +357,7 @@ class NeighborhoodMapPanel extends JComponent {
 			g2.setComposite(original);
 		}
 
-
+		paintNames(g2);
 		g2.dispose();
 	}
 

@@ -55,7 +55,7 @@ class VotePanel extends JPanel {
 		refresh();
 	}
 
-	// 선택과 저장은 AppState가 한다. 바뀌었을 때만 다시 그린다 (같은 버튼을 다시 누르면 그대로)
+	// 선택과 저장은 AppState가 한다. 바뀌었을 때만 다시 그린다
 	private void choose(int i) {
 		try {
 			if (!state.chooseVote(shopId, item, i)) return;

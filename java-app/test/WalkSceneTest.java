@@ -51,9 +51,14 @@ class WalkSceneTest {
             }
             int x = 180+(int)Math.round((p.x-500)*map.fitScale());
             int y = 240+(int)Math.round((p.y-800)*map.fitScale());
+            map.select(null);
+            map.dispatchEvent(new MouseEvent(map,MouseEvent.MOUSE_MOVED,0,0,x,y,0,false));
+            var candidates = map.hovered();
+            if (candidates.isEmpty() || candidates.get(0)!=shop || !map.choices().isEmpty())
+                throw new AssertionError("호버와 선택 분리 오류 " + shop.getName());
             for (int id : new int[]{MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED})
                 map.dispatchEvent(new MouseEvent(map,id,0,0,x,y,1,false));
-            if (map.getSelected()!=shop) throw new AssertionError("선택 오류 "+shop.getName());
+            if (!map.hovered().isEmpty() || !map.choices().equals(candidates) || map.getSelected()!=shop) throw new AssertionError("선택 오류 "+shop.getName());
         }
         var canvas = new BufferedImage(360,480,BufferedImage.TYPE_INT_RGB);
         var g = canvas.createGraphics();
@@ -99,6 +104,20 @@ class WalkSceneTest {
             map.finishAnim();
             if (map.isAnimating() || state.progress().getLitCount()!=0) throw new AssertionError();
         }
+        var sun=new java.awt.geom.Point2D.Double(scene.station.x,scene.station.y);
+        var noon=new BufferedImage(1000,1600,BufferedImage.TYPE_INT_ARGB);
+        var reflection=noon.createGraphics();
+        scene.reflectSun(reflection,sun,2.4,0,1);
+        int river=0;
+        for(int y=0;y<1600;y++)for(int x=0;x<1000;x++){
+            if((noon.getRGB(x,y)>>>24)==0)continue;
+            if(Math.abs(y-(248-.29*x+16*Math.sin(x/95.0)))>35)
+                throw new AssertionError("시설 등장 전 반사광 오류");
+            river++;
+        }
+        if(river==0)throw new AssertionError("성북천 윤슬 누락");
+        scene.reflectSun(reflection,new java.awt.geom.Point2D.Double(550,680),1.4,40,1);
+        reflection.dispose();
         boolean[] ended={false};
         map.revealCity(SpiritStage.MOON,()->ended[0]=true);
         map.finishAnim();

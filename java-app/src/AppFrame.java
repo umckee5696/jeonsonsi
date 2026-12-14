@@ -26,6 +26,8 @@ public class AppFrame extends JFrame {
 	private SchoolScreen schoolScreen;
 	private ListScreen listScreen;
 	private DetailScreen detailScreen;
+	private ExperienceDialog editor;
+	private DemoControls demoControls;
 	private ReviewScreen reviewScreen;
 	private MapScreen mapScreen;
 	private NeighborhoodMapPanel preview;
@@ -81,7 +83,14 @@ public class AppFrame extends JFrame {
 	void showLoaded(AppState state, AccountService accounts) {
 		this.state = state;
 		this.accounts = accounts;
-		navBar.demo.addActionListener(e -> { closePreview(); new DemoControls(this, state).open(navBar.demo); });
+		demoControls = new DemoControls(this,state);
+		navBar.demo.addActionListener(e -> demoControls.open(navBar.demo));
+		navBar.demo.addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override public void componentMoved(java.awt.event.ComponentEvent e) { demoControls.refresh(); }
+		});
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override public void componentResized(java.awt.event.ComponentEvent e) { demoControls.refresh(); }
+		});
 		loginScreen = new LoginScreen(this, state, accounts);
 		cards.add(loginScreen, "login");
 		schoolScreen = new SchoolScreen(this::selectHansung, this::goBack);
@@ -115,22 +124,33 @@ public class AppFrame extends JFrame {
 		switchTo(name);
 	}
 
+	void spiritHeader(Color background, boolean dark) {
+		if (!"spirit".equals(screenName)) return;
+		statusBar.setBackgroundColor(background);
+		statusBar.setDark(dark);
+	}
+
 	private void switchTo(String name) {
+		stopGain();
 		closePreview();
 		if (screenName.equals("map")) mapScreen.leave();   // 지도를 떠나면 움직임 타이머를 멈춘다
 		screenName = name;
 		if (name.equals("school")) schoolScreen.reset(needsSchool());
 		if (name.equals("spirit")) spiritScreen.scrollTop();   // 내 정령 화면은 열 때마다 맨 위에서 시작한다
-		statusBar.setBackgroundColor(name.equals("list") || name.equals("spirit") ? ListScreen.HEAD_BG
+		statusBar.setBackgroundColor(name.equals("list") ? ListScreen.HEAD_BG
+				: name.equals("spirit") ? SpiritScreen.NIGHT
 				: name.equals("map") ? MapScreen.NIGHT_TOP : Color.WHITE);
-		statusBar.setDark(name.equals("map"));
+		statusBar.setDark(name.equals("map") || name.equals("spirit"));
+		if (name.equals("spirit")) spiritScreen.updateHeader();
 		navBar.demo.setVisible(!name.equals("login") && !name.equals("school"));
 		navBar.setDark(name.equals("map"));
+		demoControls.refresh();
 		cardLayout.show(cards, name);
 	}
 
 	// 하단 뒤로 버튼과 화면 위의 ‹ 버튼: 실제로 지나온 화면으로 한 단계씩 돌아간다
 	void goBack() {
+		if (editor != null) { editor.previous(); return; }
 		if (closePreview()) return;
 		if (screenName.equals("map") && mapScreen.closeGuide()) return;
 		if (screenName.equals("spirit") && spiritScreen.closeGallery()) return;
@@ -144,6 +164,7 @@ public class AppFrame extends JFrame {
 	}
 
 	void goHome() {
+		if (editor != null) { editor.cancel(); if (editor != null) return; }
 		if (screenName.equals("school") && needsSchool()) return;
 		if (state == null) return;
 		history.clear();
@@ -242,20 +263,68 @@ public class AppFrame extends JFrame {
 			showToast(reason);
 			return;
 		}
-		ProgressService.Change change = new ExperienceDialog(this, state, r, mode).open();
-		if (change == null) return;   // 취소
+		ExperienceDialog form = new ExperienceDialog(this,state,r,mode);
+		if (!form.verifyVisit()) return;
+		editor = form;
+		cards.add(form, "experience");
+		cardLayout.show(cards, "experience");
+		navBar.demo.setVisible(false);
+	}
+
+	void finishExperience(Restaurant r, ProgressService.Change change) {
+		if (editor == null) return;
+		cardLayout.show(cards, screenName);
+		cards.remove(editor);
+		editor = null;
+		navBar.demo.setVisible(true);
+		if (change == null) return;
 		saveSound.play();
 		if (change.newlyLit) {
 			// 새로 불이 켜지면 지도로 가서 정령이 직접 불을 켜는 장면을 보여 준다
 			showScreen("map");
 			mapScreen.playLighting(r, change);
 		} else {
-			StringBuilder s = new StringBuilder("저장했어요 · 정령 경험치 +" + ProgressService.XP_PER_REVIEW);
-			if (change.deliveryProgress > 0)
-				s.append(" · 배달 ").append(change.deliveryProgress).append("/").append(ProgressService.DELIVERY_TO_LIGHT);
-			if (change.stageUp()) s.append("\n정령이 ").append(change.stageAfter.getTitle()).append("(으)로 자랐어요");
-			showToast(s.toString());
+			showGain(change.xpAfter - ProgressService.XP_PER_REVIEW);
 		}
+	}
+
+	private final GrowthScene growth = new GrowthScene();
+	private Timer gainTimer;
+
+	private void stopGain() {
+		if (gainTimer != null) gainTimer.stop();
+		growth.cancel();
+		if (growth.getParent() != null) {
+			getLayeredPane().remove(growth);
+			getLayeredPane().repaint();
+		}
+	}
+
+	void showGain(int from) {
+		showGain(from, "");
+	}
+
+	void showGain(int from, String message) {
+		stopGain();
+		ProgressService progress = state.progress();
+		int to = progress.getXp();
+		if (to <= from) return;
+		long start = System.nanoTime();
+		gainTimer = new Timer(32, e -> {
+			if (progress != state.progress()) { stopGain(); return; }
+			double t = Math.min(1, (System.nanoTime()-start)/850_000_000.0);
+			int xp = from + (int)((to-from) * t);
+			toast.show((message.isEmpty() ? "" : message + "\n") + "경험치 +" + (to-from) + "   ·   " + xp + " XP");
+			if (t < 1) return;
+			gainTimer.stop();
+			if (SpiritStage.of(from) == progress.getStage()) return;
+			toast.close();
+			JLayeredPane layers = getLayeredPane();
+			growth.setBounds(SwingUtilities.convertRectangle(cards.getParent(), cards.getBounds(), layers));
+			layers.add(growth, JLayeredPane.POPUP_LAYER);
+			growth.play(SpiritStage.of(from), progress.getStage(), this::stopGain);
+		});
+		gainTimer.start();
 	}
 
 	void playSave() {
@@ -267,6 +336,7 @@ public class AppFrame extends JFrame {
 	}
 
 	void openDemoMenu() {
+		if (editor != null) return;
 		if (state == null) return;
 		new DemoDialog(this, state).setVisible(true);
 	}

@@ -107,6 +107,8 @@ final class SpiritMotion {
 		final int side, bottom, center, radius;
 		final double top, speed, amplitude;
 		final boolean sun, moon;
+		// 달빛 머리 오른쪽 별은 원본 위치에 한 번만 그린다.
+		private static final Rectangle MOON_STAR = new Rectangle(303,110,40,43);
 		BufferedImage crest, bent;
 
 		TipMotion(SpiritStage stage) {
@@ -117,13 +119,13 @@ final class SpiritMotion {
 			source = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB_PRE);
 			frame = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB_PRE);
 			load(original);
-			if (sun || moon) separateCrest();
+			if (sun) separateCrest();
 			// 끝 높이, 고정되는 높이, 중심, 반폭, 진폭, 속도 (512 기준)
 			double[] spec = switch (stage) {
 				case CANDLE -> new double[]{105,225,256,135,21,3.6};
 				case LANTERN -> new double[]{54,157,274,109,17,2.85};
 				case STAR -> new double[]{95,187,256,76,16,3.05};
-				case MOON -> new double[]{113,177,268,86,12,2.85};
+				case MOON -> new double[]{113,177,268,86,17,2.85};
 				case SUN -> new double[]{134,207,258,94,14,2.95};
 				case GALAXY -> new double[]{77,185,270,108,18,2.85};
 				default -> throw new IllegalArgumentException(stage.name());
@@ -139,6 +141,13 @@ final class SpiritMotion {
 
 		void load(Image image) {
 			Graphics2D g=source.createGraphics();
+			if (moon) {
+				// 초승달 안쪽의 작은 점은 머리 변형에 걸리면 세로 잔선으로 늘어난다.
+				Area sprite=new Area(new Rectangle(0,0,side,side));
+				sprite.subtract(new Area(new Rectangle(226,142,8,9)));
+				sprite.subtract(new Area(MOON_STAR));
+				g.setClip(sprite);
+			}
 			g.drawImage(image,0,0,null);
 			g.dispose();
 			System.arraycopy(data(source),0,data(frame),0,side*side);
@@ -148,20 +157,12 @@ final class SpiritMotion {
 		void separateCrest() {
 			double k=side/512.0;
 			Path2D edge=new Path2D.Double();
-			if(sun) {
-				edge.moveTo(187,211);
-				edge.quadTo(201,192,217,184);
-				edge.curveTo(240,169,273,161,254,137);
-				edge.curveTo(251,131,265,134,277,144);
-				edge.curveTo(294,157,289,176,300,184);
-				edge.quadTo(309,199,321,211);
-			} else {
-				edge.moveTo(206,180);
-				edge.quadTo(212,168,228,158);
-				edge.curveTo(250,149,281,135,266,114);
-				edge.curveTo(266,109,305,120,304,158);
-				edge.quadTo(304,173,313,180);
-			}
+			edge.moveTo(180,211);
+			edge.quadTo(197,194,216,184);
+			edge.curveTo(238,172,260,168,260,149);
+			edge.curveTo(260,142,250,134,255,133);
+			edge.curveTo(274,133,294,150,298,169);
+			edge.curveTo(303,193,309,195,327,211);
 			edge.closePath();
 			crest=new BufferedImage(side,side,BufferedImage.TYPE_INT_ARGB_PRE);
 			bent=new BufferedImage(side,side,BufferedImage.TYPE_INT_ARGB_PRE);
@@ -170,16 +171,20 @@ final class SpiritMotion {
 			g.scale(k,k);
 			g.setColor(Color.WHITE);
 			g.fill(edge);
+			if (sun) {
+				// 밑동은 좌우 윤곽까지 한 장으로 움직여 이전 위치의 테두리를 가린다.
+				g.setPaint(new GradientPaint(0,158,new Color(255,255,255,0),0,173,Color.WHITE));
+				g.fillRect(150,158,210,54);
+			}
 			g.setComposite(AlphaComposite.SrcIn);
 			g.drawImage(source,0,0,512,512,null);
 			g.dispose();
 			Graphics2D base=frame.createGraphics();
 			base.scale(k,k);
-			base.clipRect(200,sun?134:100,120,sun?50:58);
-			if(sun) base.setPaint(new GradientPaint(250,133,new Color(255,182,47),250,184,new Color(255,222,132)));
-			else base.setComposite(AlphaComposite.Clear);
+			base.clipRect(188,134,140,40);
+			base.setPaint(new GradientPaint(250,133,new Color(255,182,47),250,184,new Color(255,222,132)));
 			base.fill(edge);
-			base.setStroke(new BasicStroke(3));
+			base.setStroke(new BasicStroke(7));
 			base.draw(edge);
 			base.dispose();
 		}
@@ -200,12 +205,16 @@ final class SpiritMotion {
 				for(int y=0;y<side;y++){
 					double py=y/k;
 					double width=sun?108:moon?86:98;
-					double vertical=smooth((py-(sun?146:moon?128:67))/(sun?32:24))*smooth((475-py)/45);
+					double vertical=smooth((py-(sun?146:moon?82:67))/(sun?32:24))*smooth((475-py)/45);
 					if(!sun && !moon) vertical*=smooth((py-80)/20);
 					if(sun)width-=47*smooth((237-py)/62);
 					if(moon)width-=30*smooth((204-py)/45);
 					for(int x=0;x<side;x++){
 						double lateral=smooth((width-Math.abs(x/k-256))/23);
+						if(moon && py<180) {
+							double join=smooth((180-py)/28);
+							lateral=lateral*(1-join)+moonMask(x/k,py)*join;
+						}
 						weights[y*side+x]=(byte)Math.round(127*vertical*lateral);
 					}
 				}
@@ -242,25 +251,47 @@ final class SpiritMotion {
 			return (rb&0xff00ff)|(ag&0xff00ff00);
 		}
 
+		// 달빛은 원본 한 장에서 머리만 휘어 같은 윤곽이 두 번 그려지지 않게 한다.
+		private static double moonMask(double x,double y) {
+			double left=247-48*smooth((y-132)/32);
+			// 별은 별도 배경에 있으므로 앞쪽 불꽃은 별 너머까지 같은 속도로 움직인다.
+			double right=340;
+			return smooth((x-left)/12)*smooth((right-x)/13);
+		}
+
 		BufferedImage sway(double t) {
 			int[] src=data(crest==null ? source : crest), dst=data(crest==null ? frame : bent);
-			double lift=(sun?15:moon?6:0)*side/512.0;
+			double k=side/512.0;
+			double lift=(sun?15:moon?6:0)*k;
 			for(int y=(int)Math.max(0,top-side*.07-lift);y<bottom;y++) {
 				double u=Math.min(1,(bottom-y)/(bottom-top+lift));
 				double weight=smooth(u)*smooth((y-top+lift)/(side*.035)+1);
+				// 밑동을 몸체에 부드럽게 합성해 마지막 픽셀 행이 선으로 남지 않게 한다.
+				int opacity=crest==null ? 256 : (int)Math.round(256*smooth((bottom-y)/(side*.033)));
 				double sy=y+lift*smooth(u);
 				int row=(int)sy;
 				int blend=(int)Math.round((sy-row)*256);
 				double dx=weight*amplitude*(Math.sin(speed*t-1.2*u)+.27*Math.sin(speed*1.75*t-1.8*u));
 				for(int x=center-radius;x<=center+radius;x++) {
-					double shift=dx*smooth((1-Math.abs(x-center)/(double)radius)*2);
+					double mask=moon ? moonMask(x/k,y/k) : smooth((1-Math.abs(x-center)/(double)radius)*2);
+					double shift=dx*mask;
+					if(moon) {
+						double sampleY=y+lift*smooth(u)*mask;
+						row=(int)sampleY;
+						blend=(int)Math.round((sampleY-row)*256);
+					}
 					int left=(int)Math.floor(shift);
 					int b=(int)Math.round((shift-left)*256), a=256-b;
 					int i=y*side+x;
 					int j=row*side+x-left;
 					int pixel=mix(src[j],src[j-1],a,b);
 					if(blend!=0) pixel=mix(pixel,mix(src[j+side],src[j+side-1],a,b),256-blend,blend);
-					dst[i]=pixel;
+					int alpha=opacity;
+					if(sun) {
+						double span=64+22*smooth((y*512.0/side-163)/26);
+						alpha=(int)Math.round(opacity*smooth((span-Math.abs(x*512.0/side-254))/13));
+					}
+					dst[i]=alpha==256 ? pixel : mix(pixel,0,alpha,256-alpha);
 				}
 			}
 			return frame;
@@ -274,7 +305,12 @@ final class SpiritMotion {
 		TipMotion tip=tips.computeIfAbsent(stage, TipMotion::new);
 		image=tip.sway(t);
 		double bob=5.5*Math.sin(t*(1.42+.046*stage.ordinal())+.6*stage.ordinal());
-		if (tip.crest!=null || stage==SpiritStage.STAR) {
+		if (tip.crest!=null || tip.moon || stage==SpiritStage.STAR) {
+			if (tip.moon) {
+				Rectangle r=TipMotion.MOON_STAR;
+				g.drawImage(SpiritImages.of(stage),r.x,r.y,r.x+r.width,r.y+r.height,
+						r.x,r.y,r.x+r.width,r.y+r.height,null);
+			}
 			g.drawImage(tip.floatBody(bob),0,0,512,512,null);
 			g.translate(0,bob);
 			if(tip.crest!=null)tip.drawCrest(g);

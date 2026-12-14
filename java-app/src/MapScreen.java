@@ -18,16 +18,16 @@ class MapScreen extends JPanel {
     private final Timer hintTimer=new Timer(4500,e->resetHint());
     private final JLabel count = Style.text("", 15, true, GOLD);
     private final JLabel nextLine = Style.text("", 12, false, DIM);
-    private final JLabel cardName = Style.text("", 16, true, LIGHT);
-    private final JLabel cardInfo = Style.text("", 12, false, DIM);
-    private final JPanel card = surface(new GridLayout(2,1));
+    private final JPanel card = surface(new BorderLayout());
+    private final JPanel rows = new JPanel(new GridLayout(0,1));
     private final JPanel tools = surface(new GridLayout(3,1));
     private final JLayeredPane stage = new JLayeredPane() {
         @Override public void doLayout() {
             int w=getWidth(), h=getHeight();
             map.setBounds(0,0,w,h);
-            card.setBounds(12,h-84,w-24,72);
-            tools.setBounds(w-52,h-(card.isVisible()?96:16)-120,40,120);
+            int ch=Math.min(Math.max(1,h-164), 12+Math.min(3,rows.getComponentCount())*60);
+            card.setBounds(12,h-ch-12,w-24,ch);
+            tools.setBounds(w-52,h-(card.isVisible()?ch+24:16)-120,40,120);
             map.setOverlayBounds(tools.getBounds(),card.isVisible()?card.getBounds():null);
         }
     };
@@ -73,7 +73,7 @@ class MapScreen extends JPanel {
         bar.setOpaque(false);
         bar.setBorder(new EmptyBorder(0,5,0,5));
         bar.add(icon("뒤로",()->app.goBack()),BorderLayout.WEST);
-        JLabel title=Style.text("빛으로 밝힌 대학가",17,true,LIGHT);
+        JLabel title=Style.text("정령의 지도",17,true,LIGHT);
         title.setHorizontalAlignment(SwingConstants.LEFT);
         bar.add(title);
         JButton info=icon("지도 안내",null);
@@ -296,25 +296,43 @@ class MapScreen extends JPanel {
 
     private void buildCard(){
         card.setBorder(new EmptyBorder(6,15,6,8));
+        rows.setOpaque(false);
+        JScrollPane scroll = new JScrollPane(rows);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(60);
+        card.add(scroll);
+        card.addMouseListener(new java.awt.event.MouseAdapter(){});
+    }
+
+    private JPanel shopRow(Restaurant r, boolean first){
+        JPanel row=new JPanel(new GridLayout(2,1));
+        row.setPreferredSize(new Dimension(220,60));
+        row.setOpaque(false);
         JPanel top=new JPanel(new BorderLayout(4,0));
         JPanel bottom=new JPanel(new BorderLayout(4,0));
         top.setOpaque(false);
         bottom.setOpaque(false);
-        top.add(cardName);
-        top.add(icon("닫기",()->map.select(null)),BorderLayout.EAST);
-        bottom.add(cardInfo);
+        top.add(Style.text(r.getName(), 15, true, LIGHT));
+        if(first) top.add(icon("닫기",()->map.select(null)),BorderLayout.EAST);
+        ProgressService p=state.progress();
+        String mine=p.isLit(r.getId())?"불 켜짐":p.deliveryCount(r.getId())>0
+                ?"배달 "+p.deliveryCount(r.getId())+"/"+ProgressService.DELIVERY_TO_LIGHT:"아직 꺼져 있어요";
+        bottom.add(Style.text(r.getCategoryLabel()+" · "+r.getDistance()+"m · "+mine,12,false,DIM));
         JButton detail=new MotionButton("상세 보기");
         detail.setForeground(GOLD);
         detail.setFont(Style.font(13,true));
         detail.setBorder(new EmptyBorder(0,4,0,4));
         detail.setContentAreaFilled(false);
         detail.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        detail.addActionListener(e->{if(map.getSelected()!=null)app.openDetail(map.getSelected());});
+        detail.addActionListener(e->app.openDetail(r));
         bottom.add(detail,BorderLayout.EAST);
-        card.add(top);
-        card.add(bottom);
-        // 카드 여백을 눌렀을 때 뒤에 있는 가게가 선택되지 않게 한다.
-        card.addMouseListener(new java.awt.event.MouseAdapter(){});
+        row.add(top);
+        row.add(bottom);
+        return row;
     }
 
     private static JPanel surface(LayoutManager layout){
@@ -402,16 +420,13 @@ class MapScreen extends JPanel {
     }
 
     private void updateCard(){
-        Restaurant r=map.getSelected();
-        card.setVisible(r!=null);
+        rows.removeAll();
+        for (Restaurant shop : map.choices()) rows.add(shopRow(shop, rows.getComponentCount()==0));
+        ((JViewport)rows.getParent()).setViewPosition(new Point());
+        card.setVisible(!map.choices().isEmpty());
+        rows.revalidate();
         stage.revalidate();
         stage.repaint();
-        if(r==null)return;
-        ProgressService p=state.progress();
-        String mine=p.isLit(r.getId())?"불 켜짐":p.deliveryCount(r.getId())>0
-                ?"배달 "+p.deliveryCount(r.getId())+"/"+ProgressService.DELIVERY_TO_LIGHT:"아직 꺼져 있어요";
-        cardName.setText(r.getName());
-        cardInfo.setText(r.getCategoryLabel()+" · "+r.getDistance()+"m · "+mine);
     }
 
 	void enter(Restaurant focus) {
@@ -444,10 +459,8 @@ class MapScreen extends JPanel {
 	void playLighting(Restaurant shop, ProgressService.Change change) {
 		reveal(change.stageAfter, () -> {
 			map.select(shop);
-			StringBuilder s = new StringBuilder(shop.getName() + "에 불이 켜졌어요 · 경험치 +" + ProgressService.XP_PER_REVIEW);
-			if (change.stageUp()) s.append("\n정령이 ").append(change.stageAfter.getTitle()).append("(으)로 자랐어요");
-			if (change.milestone != null) s.append("\n").append(change.milestone.getText());
-			app.showToast(s.toString());
+			app.showGain(change.xpAfter - ProgressService.XP_PER_REVIEW,
+					shop.getName() + "에 불이 켜졌어요" + (change.milestone == null ? "" : "\n" + change.milestone.getText()));
 			updateCard();
 		});
 	}

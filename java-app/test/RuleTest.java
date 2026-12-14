@@ -160,7 +160,15 @@ public class RuleTest {
 		AppState vs = new AppState(list, new MapLayout(), new ArrayList<>(), new ExperienceFile(new File(dir, "t16.txt")), vf, myVotes);
 		vs.votesOf("A", "웨이팅").setOthers(3, 2, 1);
 		check("투표하면 숫자 +1", vs.chooseVote("A", "웨이팅", 2) && vs.votesOf("A", "웨이팅").getCount(2) == 2);
-		check("같은 버튼 다시 누르면 그대로", !vs.chooseVote("A", "웨이팅", 2));
+		check("같은 버튼 다시 누르면 내 투표만 취소", vs.chooseVote("A", "웨이팅", 2)
+				&& vs.votesOf("A", "웨이팅").getTotal() == 6 && vs.votesOf("A", "웨이팅").getChosen() == -1);
+		VoteFile canceled = new VoteFile();
+		canceled.loadMine(myVotes);
+		check("재시작 후에도 취소 유지", canceled.get("A", "웨이팅").getChosen() == -1);
+		vs.chooseVote("A", "맛", 0);
+		vs.chooseVote("A", "맛", 0);
+		check("마지막 한 표 취소", vs.votesOf("A", "맛").getTotal() == 0);
+		vs.chooseVote("A", "웨이팅", 2);
 		vs.chooseVote("A", "웨이팅", 0);
 		check("다른 버튼으로 옮기기", vs.votesOf("A", "웨이팅").getCount(0) == 4 && vs.votesOf("A", "웨이팅").getCount(2) == 1);
 		check("투표는 경험치 없음", vs.progress().getXp() == 0);
@@ -173,6 +181,8 @@ public class RuleTest {
 		AppState demo = newState(list, t17);
 		demo.submit(exp("A", UseMode.VISIT, D, Experience.GOOD));
 		String before = Files.readString(t17.toPath(), StandardCharsets.UTF_8);
+		demo.resetDemoShop("A");
+		check("시연 밖 초기화 차단", demo.progress().isLit("A"));
 		demo.startDemo();
 		demo.loadPreset(2);
 		check("시연 상태 불러오기", demo.progress().getLitCount() == 2);
@@ -181,6 +191,10 @@ public class RuleTest {
 		check("경험치 시연은 지도 유지", demo.progress().getLitCount()==2 && demo.progress().getXp()==10);
 		demo.demoLevelUp();
 		check("등불로 성장", demo.progress().getStage()==SpiritStage.LANTERN && demo.earnedXp());
+		String resetId = demo.getMine().get(0).getShopId();
+		demo.resetDemoShop(resetId);
+		check("한 가게만 초기화", !demo.progress().isLit(resetId) && demo.progress().getLitCount()==1 && demo.progress().getXp()==10);
+		demo.demoSpirit(SpiritStage.LANTERN);
 		demo.demoMap(0);
 		check("지도 시연은 정령 유지", demo.progress().getStage()==SpiritStage.LANTERN && demo.progress().getLitCount()==0);
 		demo.demoSpirit(SpiritStage.GALAXY_GLOW);
