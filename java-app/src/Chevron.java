@@ -5,10 +5,12 @@ import javax.swing.*;
 class Chevron extends JComponent {
 	enum Dir { RIGHT, DOWN, UP }
 	private Dir dir;
+	private final Hover rotation;
 	private final Color color;
 
 	Chevron(Dir dir, Color color) {
 		this.dir = dir;
+		rotation = new Hover(this, dir == Dir.UP ? 1 : 0);
 		this.color = color;
 		setPreferredSize(new Dimension(16, 16));
 		setMinimumSize(new Dimension(16, 16));
@@ -17,6 +19,7 @@ class Chevron extends JComponent {
 
 	void setDir(Dir d) {
 		dir = d;
+		rotation.to(d == Dir.UP ? 1 : 0);
 		repaint();
 	}
 
@@ -28,8 +31,10 @@ class Chevron extends JComponent {
 		g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 		int cx = getWidth() / 2, cy = getHeight() / 2;
 		if (dir == Dir.RIGHT) g2.drawPolyline(new int[] {cx - 2, cx + 3, cx - 2}, new int[] {cy - 5, cy, cy + 5}, 3);
-		else if (dir == Dir.DOWN) g2.drawPolyline(new int[] {cx - 5, cx, cx + 5}, new int[] {cy - 2, cy + 3, cy - 2}, 3);
-		else g2.drawPolyline(new int[] {cx - 5, cx, cx + 5}, new int[] {cy + 2, cy - 3, cy + 2}, 3);
+		else {
+			g2.rotate(Math.PI * rotation.value(), cx, cy);
+			g2.drawPolyline(new int[] {cx - 5, cx, cx + 5}, new int[] {cy - 2, cy + 3, cy - 2}, 3);
+		}
 		g2.dispose();
 	}
 }

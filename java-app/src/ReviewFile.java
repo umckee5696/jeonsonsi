@@ -4,9 +4,14 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-// reviews.txt를 한 줄씩 읽어 식당, 탭, 불편 항목, 리뷰를 만든다.
-// 줄 맨 앞 칸으로 종류를 나눈다: 식당 / 탭 / 항목 / 리뷰 (#으로 시작하는 줄과 빈 줄은 건너뛴다)
+// reviews.txt를 한 줄씩 읽어 식당과 외부 리뷰를 만든다.
+// 줄 맨 앞 칸으로 종류를 나눈다: 식당 / 분석 / 리뷰 (#으로 시작하는 줄과 빈 줄은 건너뛴다)
+//   식당|식당 ID|이름|업종|거리(m)|사진 파일|특이점|지도 X|지도 Y|구역 ID[|주소|네이버 지도 주소]
+//   분석|분석한 외부 리뷰 수 (최대 300)
+//   리뷰|리뷰 ID|작성일(YYYY-MM-DD)|방문 또는 배달|별점|전문|항목=형광펜 구절|...
 class ReviewFile {
+	static final int MAX_ANALYZED = 300;   // 식당마다 최신 리뷰를 이만큼까지만 분석한다
+
 	private File file;
 
 	ReviewFile(File file) {
@@ -16,7 +21,6 @@ class ReviewFile {
 	RestaurantList read() throws IOException {
 		RestaurantList list = new RestaurantList();
 		Restaurant restaurant = null;
-		TabData tab = null;
 		BufferedReader in = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8));   // 윈도우에서도 한글이 깨지지 않게 UTF-8로 읽는다
 		try {
 			String line;
@@ -26,41 +30,43 @@ class ReviewFile {
 				line = line.trim();
 				if (line.isEmpty() || line.startsWith("#")) continue;
 				String[] p = line.split("\\|");
-				switch (p[0]) {
-					case "식당":
-						// 식당|이름|업종|거리|사진|특이점
-						String[] specials = p[5].equals("-") ? new String[0] : new String[] { p[5] };
-						restaurant = new Restaurant(p[1], p[2], Integer.parseInt(p[3]), empty(p[4]), specials);
-						list.add(restaurant);
-						break;
-					case "탭":
-						// 탭|방문 또는 배달|분석한 리뷰 수
-						tab = new TabData(p[1], Integer.parseInt(p[2]));
-						restaurant.addTab(tab);
-						break;
-					case "항목":
-						// 항목|이름|요약 문장|사장님 한마디
-						tab.addItem(new Weakness(p[1], empty(p[2]), empty(p[3]), tab.getAnalyzed()));
-						break;
-					case "리뷰":
-						// 리뷰|별점|작성 월|전문|항목=형광펜|항목=형광펜...
-						int star = Integer.parseInt(p[1]);
-						for (int i = 4; i < p.length; i++) {
-							String[] mark = p[i].split("=", 2);
-							Weakness w = tab.find(mark[0]);
-							if (w == null) throw new IOException(lineNo + "번째 줄: 없는 항목 " + mark[0]);
-							w.addQuote(new Quote(p[3], mark[1], star, p[2]));
-						}
-						tab.countReview();
-						break;
-					default:
-						throw new IOException(lineNo + "번째 줄을 알 수 없어요: " + p[0]);
+				try {
+					switch (p[0]) {
+						case "식당":
+							String[] specials = p[6].equals("-") ? new String[0] : new String[] { p[6] };
+							if (list.find(p[1]) != null) throw new IOException("같은 식당 ID가 두 번 있어요: " + p[1]);
+							restaurant = new Restaurant(p[1], p[2], p[3], Integer.parseInt(p[4]), empty(p[5]), specials,
+									Integer.parseInt(p[7]), Integer.parseInt(p[8]), p[9]);
+							if (p.length > 11) restaurant.setPlaceInfo(empty(p[10]), empty(p[11]));
+							list.add(restaurant);
+							break;
+						case "분석":
+							restaurant.setAnalyzed(Math.min(MAX_ANALYZED, Integer.parseInt(p[1])));
+							break;
+						case "리뷰":
+							ExternalReview r = new ExternalReview(p[1], p[2], p[3], Integer.parseInt(p[4]), p[5]);
+							for (int i = 6; i < p.length; i++) {
+								String[] mark = p[i].split("=", 2);
+								r.addMark(mark[0], mark.length > 1 ? mark[1] : "");
+							}
+							restaurant.addReview(r);   // 같은 리뷰 ID는 한 번만 들어간다
+							break;
+						default:
+							throw new IOException("알 수 없는 줄 종류: " + p[0]);
+					}
+				} catch (RuntimeException e) {
+					throw new IOException(lineNo + "번째 줄을 읽지 못했어요: " + e.getMessage());
+				} catch (IOException e) {
+					throw new IOException(lineNo + "번째 줄: " + e.getMessage());
 				}
 			}
 		} finally {
 			in.close();
 		}
-		list.updateAverages();
+		// 분석 수보다 많이 적힌 리뷰는 오래된 것부터 버린다 (최신 리뷰만 분석했다는 규칙)
+		for (Restaurant r : list.getAll())
+			while (r.getReviews().size() > r.getAnalyzed())
+				r.getReviews().remove(r.getReviews().size() - 1);
 		return list;
 	}
 

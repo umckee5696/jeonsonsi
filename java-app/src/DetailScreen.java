@@ -2,298 +2,294 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Map;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
-// 상세 화면: 식당 하나의 단점을 방문/배달로 나눠 보여 준다
+// 상세 화면: 식당 하나의 외부 리뷰 분석과 손님 후기를 따로 보여 주고,
+// 아래 고정 버튼으로 '다녀왔어요' / '배달로 먹었어요' 리뷰를 남긴다
 public class DetailScreen extends JPanel {
-	private AppFrame app;
-	private RestaurantList list;         // 주변 평균을 계산할 식당 전체
-	private JPanel detailBox = new ScrollPanel();
-	private JLabel detailTitle = new JLabel(" ", SwingConstants.CENTER);
-	private SegTabs seg;
-	private SegButton visitBtn, deliveryBtn;
-	private Restaurant current;          // 지금 보고 있는 식당
-	private boolean showVisit = true;    // true면 방문, false면 배달
+	private final AppFrame app;
+	private final AppState state;
+	private final JPanel detailBox = new ScrollPanel();
+	private final JLabel detailTitle = new JLabel(" ", SwingConstants.CENTER);
+	private final JButton visitBtn = bottomButton(UseMode.VISIT.getButton());
+	private final JButton deliveryBtn = bottomButton(UseMode.DELIVERY.getButton());
+	private final JLabel bottomNote = Style.text(" ", 11, false, Style.SUB);
+	private Restaurant current;
+	private final JPanel bottom = new JPanel();
+	private final JPanel completed = new JPanel(new BorderLayout());
+	private final JLabel done = Style.text("", 13, true, Style.INK);
+	private java.time.LocalDate renderedDay;
 
-	DetailScreen(AppFrame app, RestaurantList list) {
+	DetailScreen(AppFrame app, AppState state) {
 		this.app = app;
-		this.list = list;
+		this.state = state;
 		setLayout(new BorderLayout());
 		setBackground(Color.WHITE);
 
-		JPanel head = new JPanel();
-		head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
-		head.setBackground(Color.WHITE);
-		head.setBorder(new EmptyBorder(6, 20, 8, 20));
-
 		JPanel bar = new JPanel(new BorderLayout());
-		bar.setOpaque(false);
-		bar.setAlignmentX(LEFT_ALIGNMENT);
+		bar.setBackground(Color.WHITE);
+		bar.setBorder(new EmptyBorder(6, 20, 8, 20));
 		JButton back = Style.circleButton("back");
-		back.setToolTipText("목록으로");
-		back.addActionListener(e -> app.showScreen("list"));
+		back.setToolTipText("뒤로");
+		back.addActionListener(e -> app.goBack());
 		JButton map = Style.circleButton("map");
-		map.setToolTipText("지도 보기");
-		map.addActionListener(e -> JOptionPane.showMessageDialog(this,
-				"시연 화면에서는 가상 식당이라 지도를 열지 않습니다.\n실제 앱에서는 네이버 지도에서 해당 식당을 엽니다."));
+		map.setToolTipText("정령의 지도에서 보기");
+		map.addActionListener(e -> app.openMap(current));
 		detailTitle.setFont(Style.font(17, true));
 		detailTitle.setForeground(Style.INK);
 		bar.add(back, BorderLayout.WEST);
 		bar.add(detailTitle, BorderLayout.CENTER);
 		bar.add(map, BorderLayout.EAST);
-		bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
-		head.add(bar);
-		head.add(Box.createVerticalStrut(10));
-
-		// [방문 | 배달] 둥근 토글
-		seg = new SegTabs();
-		visitBtn = new SegButton("방문 리뷰", Style.font(14, true));
-		deliveryBtn = new SegButton("배달 리뷰", Style.font(14, true));
-		visitBtn.addActionListener(e -> { showVisit = true; seg.slideTo(0); render(); });
-		deliveryBtn.addActionListener(e -> { showVisit = false; seg.slideTo(1); render(); });
-		seg.add(visitBtn);
-		seg.add(deliveryBtn);
-		head.add(seg);
-		add(head, BorderLayout.NORTH);
+		add(bar, BorderLayout.NORTH);
 
 		detailBox.setLayout(new BoxLayout(detailBox, BoxLayout.Y_AXIS));
 		detailBox.setBackground(Color.WHITE);
-		detailBox.setBorder(new EmptyBorder(8, 20, 20, 20));
+		detailBox.setBorder(new EmptyBorder(4, 20, 20, 20));
 		JScrollPane scroller = Style.scroll(detailBox);
 		scroller.getViewport().setBackground(Color.WHITE);
 		add(scroller, BorderLayout.CENTER);
+
+		// 아래 고정 버튼 두 개 + 한 줄 안내
+		bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+		bottom.setBackground(Color.WHITE);
+		bottom.setBorder(new EmptyBorder(8, 16, 8, 16));
+		JPanel buttons = new JPanel(new GridLayout(1, 2, 8, 0));
+		buttons.setOpaque(false);
+		buttons.setAlignmentX(LEFT_ALIGNMENT);
+		buttons.add(visitBtn);
+		buttons.add(deliveryBtn);
+		visitBtn.addActionListener(e -> app.openExperience(current, UseMode.VISIT));
+		deliveryBtn.addActionListener(e -> app.openExperience(current, UseMode.DELIVERY));
+		bottom.add(buttons);
+		bottom.add(Box.createVerticalStrut(5));
+		bottomNote.setAlignmentX(LEFT_ALIGNMENT);
+		bottom.add(bottomNote);
+		JPanel bottomWrap = new JPanel(new BorderLayout());
+		bottomWrap.setBackground(Color.WHITE);
+		bottomWrap.add(Style.divider(), BorderLayout.NORTH);
+		bottomWrap.add(bottom, BorderLayout.CENTER);
+		completed.setBackground(Color.WHITE);
+		completed.setBorder(new EmptyBorder(7, 18, 7, 16));
+		completed.add(done);
+		JButton replay = new MotionButton("다시 보기");
+		replay.setFont(Style.font(12, true));
+		replay.setForeground(Style.BRAND.darker());
+		replay.setContentAreaFilled(false);
+		replay.setBorder(new EmptyBorder(9, 8, 9, 4));
+		replay.setIcon(new Icon() {
+			public int getIconWidth() { return 18; }
+			public int getIconHeight() { return 18; }
+			public void paintIcon(Component c, Graphics g, int x, int y) {
+				Graphics2D pen = (Graphics2D)g.create();
+				pen.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				pen.setColor(c.getForeground());
+				pen.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				pen.drawArc(x+3,y+3,12,12,150,300);
+				pen.drawLine(x+9,y+3,x+12,y+1);
+				pen.drawLine(x+9,y+3,x+12,y+6);
+				pen.dispose();
+			}
+		});
+		replay.addActionListener(e -> {
+			if (state.progress().isLit(current.getId())) app.previewEffect(state.progress().getStage());
+			else app.showGain(Math.max(0, state.progress().getXp()-ProgressService.XP_PER_REVIEW));
+		});
+		completed.add(replay, BorderLayout.EAST);
+		bottomWrap.add(completed, BorderLayout.SOUTH);
+		add(bottomWrap, BorderLayout.SOUTH);
+		Timer dayCheck = new Timer(15000, e -> refreshDay());
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) { refreshDay(); dayCheck.start(); }
+			else dayCheck.stop();
+		});
+
+		state.addListener(() -> { if (current != null) render(false); });
 	}
 
-	// 식당을 받아서 방문 탭부터 보여 준다
+	private void refreshDay() {
+		if (current != null && !state.today().equals(renderedDay)) render(false);
+	}
+
 	void showRestaurant(Restaurant r) {
 		current = r;
-		showVisit = true;
-		seg.jumpTo(0);
 		detailTitle.setText(r.getName());
-		render();
+		render(true);
 	}
 
-	private void render() {
-		visitBtn.setChosen(showVisit);
-		deliveryBtn.setChosen(!showVisit);
-		String kind = showVisit ? "방문" : "배달";
-		TabData t = showVisit ? current.getVisit() : current.getDelivery();
+	Restaurant getCurrent() { return current; }
+
+	private void render(boolean toTop) {
+		Restaurant r = current;
+		ProgressService p = state.progress();
 		detailBox.removeAll();
 
-		// 1. 요약: 카드 하나에 비율과 주변 평균 비교만. 바로 아래에 단점 목록이 나오게 한다
-		int myRate = t.getRate();
-		int nearRate = list.nearAverage(kind);
-		Level overall = Level.compare(myRate, nearRate);
-		String verdict = "주변 평균 " + nearRate + "%" + (overall == Level.SAME ? "와 비슷해요" : overall == Level.MORE ? "보다 높아요" : "보다 낮아요");
-		RoundPanel summary = new RoundPanel(overall.getSoft(), 16, false);
+		detailBox.add(Style.text(state.isRealData() ? "네이버 리뷰 분석" : "외부 리뷰 분석", 17, true, Style.INK));
+		detailBox.add(Box.createVerticalStrut(8));
+		RoundPanel summary = new RoundPanel(Style.BG, 16, false);
 		summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
 		summary.setBorder(new EmptyBorder(12, 16, 14, 16));
-		summary.add(Style.text("불편 리뷰 비율", 15, true, Style.INK));   // 숫자의 뜻을 숫자 바로 위에 쓴다
-		summary.add(Box.createVerticalStrut(2));
-		JPanel sumRow = new JPanel(new BorderLayout(14, 0));
-		sumRow.setOpaque(false);
-		sumRow.setAlignmentX(LEFT_ALIGNMENT);
-		sumRow.add(Style.text(myRate + "%", 36, true, overall.getColor()), BorderLayout.WEST);
-		JPanel sumText = new JPanel();
-		sumText.setLayout(new BoxLayout(sumText, BoxLayout.Y_AXIS));
-		sumText.setOpaque(false);
-		sumText.add(Style.text(verdict, 15, true, overall.getColor()));
-		sumText.add(Box.createVerticalStrut(3));
-		sumText.add(Style.text(kind + " 리뷰 " + t.getAnalyzed() + "건 중 " + t.getMentioned() + "건", 12, false, new Color(78, 86, 95)));
-		JPanel sumMid = new JPanel(new GridBagLayout());     // 글 두 줄을 숫자 높이의 가운데에 놓는다
-		sumMid.setOpaque(false);
-		GridBagConstraints gc = new GridBagConstraints();
-		gc.weightx = 1;
-		gc.fill = GridBagConstraints.HORIZONTAL;
-		sumMid.add(sumText, gc);
-		sumRow.add(sumMid, BorderLayout.CENTER);
-		sumRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, sumRow.getPreferredSize().height));
-		summary.add(sumRow);
+		if (r.getAnalyzed() == 0) {
+			summary.add(Style.wrap("아직 분석할 리뷰가 없어요", 15, true, Style.INK));
+		} else if (r.getMentionedCount() == 0) {
+			summary.add(Style.text("최근 분석한 리뷰 " + r.getAnalyzed() + "건", 13, false, Style.SUB));
+			summary.add(Box.createVerticalStrut(2));
+			summary.add(Style.wrap("아쉬운 점을 언급한 리뷰가 없어요", 15, true, Style.INK));
+		} else {
+			summary.add(Style.text("최근 분석한 리뷰 " + r.getAnalyzed() + "건 중", 13, false, Style.SUB));
+			JPanel row = Style.row();
+			row.add(Style.text("아쉬운 점 언급 ", 17, true, Style.INK));
+			row.add(Style.text(r.getMentionedCount() + "건", 22, true, Style.BRAND));
+			row.add(Style.text(String.format("  비율 %.1f%%", r.getMentionRate()), 13, false, Style.SUB));
+			summary.add(row);
+		}
 		detailBox.add(summary);
-		if (t.getAnalyzed() < 100) {
-			detailBox.add(Box.createVerticalStrut(6));
-			detailBox.add(Style.text("리뷰 수가 적어 일관된 불편한 점을 찾기 어려울 수 있어요", 12, false, Level.MORE.getColor()));
+		detailBox.add(Box.createVerticalStrut(6));
+		detailBox.add(Style.wrap(state.isRealData()
+				? "네이버 플레이스 방문자 리뷰를 최신순으로 최대 " + ReviewFile.MAX_ANALYZED + "건까지 분석해요. 키워드와 문맥에 따른 자동 분류에는 오류가 있을 수 있어요."
+				: "방문·배달 리뷰를 합쳐 최신 " + ReviewFile.MAX_ANALYZED + "건까지 분석한 시연용 가상 자료예요.", 11, false, Style.SUB));
+
+		Map<String, Integer> counts = r.itemCounts();
+		int i = 0;
+		for (Map.Entry<String, Integer> en : counts.entrySet()) {
+			detailBox.add(i++ == 0 ? Box.createVerticalStrut(6) : Style.divider());
+			detailBox.add(itemCard(r, en.getKey(), en.getValue()));
 		}
 
-		// 3. 단점 목록: 주의할 점 → 비슷한 점 → 오히려 나은 점으로 묶는다. 카드를 누르면 펼쳐진다
-		int max = Math.max(10, t.getMaxRate()) * 5 / 4;   // 막대 눈금: 가장 큰 값보다 조금 여유 있게
-		for (Level lv : Level.values()) {
-			ArrayList<Weakness> group = t.byLevel(lv);
-			if (group.isEmpty()) continue;
-			detailBox.add(Box.createVerticalStrut(18));
-			detailBox.add(Style.sectionBand(20));     // 묶음 사이를 굵은 띠로 끊는다
-			detailBox.add(Box.createVerticalStrut(18));
-			JPanel gt = Style.row();
-			gt.add(Style.text(groupTitle(lv) + " ", 18, true, Style.INK));
-			gt.add(Style.text(String.valueOf(group.size()), 18, true, lv.getColor()));
-			detailBox.add(gt);
-			detailBox.add(Box.createVerticalStrut(2));
-			for (int i = 0; i < group.size(); i++) {
-				if (i > 0) detailBox.add(Style.divider());
-				detailBox.add(weaknessCard(group.get(i), max, t.getAnalyzed()));
-			}
-		}
-		detailBox.add(Box.createVerticalStrut(6));
-		detailBox.add(Style.sectionBand(20));
-		detailBox.add(Box.createVerticalStrut(6));
-
-		// 4. 특이점 (방문 탭에만)
-		if (showVisit && current.getSpecials().length > 0) {
+		// 2. 특이점
+		if (r.getSpecials().length > 0) {
+			detailBox.add(Box.createVerticalStrut(8));
 			RoundPanel sp = new RoundPanel(Color.WHITE, 0, false);
 			sp.setLayout(new BorderLayout(12, 0));
-			sp.setBorder(new EmptyBorder(14, 0, 14, 0));
-			sp.add(new IconTile("특이점", Style.BG, new Color(190, 130, 0), 46), BorderLayout.WEST);
+			sp.setBorder(new EmptyBorder(10, 0, 4, 0));
+			sp.add(new IconTile("특이점", Style.BG, new Color(190, 130, 0), 40), BorderLayout.WEST);
 			JPanel b = new JPanel();
 			b.setLayout(new BoxLayout(b, BoxLayout.Y_AXIS));
 			b.setOpaque(false);
-			b.add(Style.text("특이점", 15, true, Style.INK));
-			for (String s : current.getSpecials())
-				b.add(Style.wrap(s, 13, false, Style.SUB));
+			b.add(Style.text("특이점", 14, true, Style.INK));
+			for (String s : r.getSpecials()) b.add(Style.wrap(s, 13, false, Style.SUB));
 			sp.add(b, BorderLayout.CENTER);
 			detailBox.add(sp);
-			detailBox.add(Box.createVerticalStrut(10));
 		}
 
-		// 5. 사장님 안내: 카드 전체가 버튼인 한 줄 배너 (아이콘 | 글 | ›). 따로 버튼 줄을 두지 않아 빈 공간이 생기지 않는다
-		RoundPanel owner = new RoundPanel(Style.BRAND_SOFT, 16, false);
-		owner.setLayout(new BorderLayout(12, 0));
-		owner.setBorder(new EmptyBorder(14, 14, 14, 12));
-		owner.add(centered(new IconTile("가게", Color.WHITE, Style.BRAND, 44)), BorderLayout.WEST);
-		JPanel ob = new JPanel();
-		ob.setLayout(new BoxLayout(ob, BoxLayout.Y_AXIS));
-		ob.setOpaque(false);
-		ob.add(Box.createVerticalGlue());
-		ob.add(Style.text("가게 사장님이세요?", 14, true, Style.INK));
-		ob.add(Box.createVerticalStrut(2));
-		ob.add(Style.wrap("인증하고 불편한 점마다 한마디를 남겨 보세요.<br>등록은 무료예요.", 12, false, Style.SUB));
-		ob.add(Box.createVerticalGlue());
-		owner.add(ob, BorderLayout.CENTER);
-		owner.add(centered(new Chevron(Chevron.Dir.RIGHT, Style.BRAND)), BorderLayout.EAST);
-		owner.pressableBy(owner);
-		owner.addMouseListener(new java.awt.event.MouseAdapter() {
-			@Override public void mouseClicked(java.awt.event.MouseEvent e) {
-				JOptionPane.showMessageDialog(DetailScreen.this,
-						"실제 앱에서는 사업자 등록 정보로 사장님 인증을 진행합니다.\n시연 화면에서는 인증 기능을 지원하지 않습니다.");
-			}
-		});
-		detailBox.add(owner);
-		detailBox.add(Box.createVerticalStrut(12));
+		// 3. 손님 후기 (외부 숫자와 섞지 않는다)
+		detailBox.add(Box.createVerticalStrut(16));
+		detailBox.add(Style.sectionBand(20));
+		detailBox.add(Box.createVerticalStrut(16));
+		detailBox.add(voicesSection(r));
+		detailBox.add(Box.createVerticalStrut(16));
+		detailBox.add(Style.sectionBand(20));
+		detailBox.add(Box.createVerticalStrut(16));
+		detailBox.add(Style.text("가게 정보", 16, true, Style.INK));
+		detailBox.add(Box.createVerticalStrut(8));
+		JPanel info = Style.row();
+		info.add(Style.text(r.getCategoryLabel() + " · 정문에서 " + r.getDistance() + "m", 13, false, Style.SUB));
+		detailBox.add(info);
+		if (r.getAddress() != null) {
+			detailBox.add(Box.createVerticalStrut(2));
+			detailBox.add(Style.wrap(r.getAddress(), 13, false, Style.SUB));
+		}
+		if (r.getLink() != null) {
+			// 네이버 지도에서 실제 가게 정보를 연다
+			JLabel naver = Style.text("네이버 지도에서 보기 ›", 12, true, Style.INK);
+			naver.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			naver.addMouseListener(new MouseAdapter() {
+				@Override public void mouseClicked(MouseEvent e) {
+					try {
+						NaverMapLink.browse(r.getLink());
+					} catch (Exception ex) {
+						app.showToast("브라우저를 열지 못했어요");
+					}
+				}
+			});
+			detailBox.add(Box.createVerticalStrut(4));
+			detailBox.add(naver);
+		}
 
-		detailBox.add(Style.wrap("비방글이나 악의적인 리뷰가 포함될 가능성이 높은 1점 리뷰는 제외했어요.<br>%는 불편한 점을 언급한 리뷰 비율, 주변은 반경 1km 평균이에요.", 11, false, Style.SUB));
+		detailBox.add(Box.createVerticalStrut(10));
+
+		// 아래 버튼: 오늘 이미 남긴 가게면 막는다
+		renderedDay = state.today();
+		String block = p.blockReason(r.getId(), renderedDay);
+		bottom.setVisible(block == null);
+		completed.setVisible(block != null);
+		done.setText("오늘 후기 작성 완료" + (p.isLit(r.getId()) ? " · 점등" : " · 배달 1/2"));
+		visitBtn.setEnabled(block == null);
+		deliveryBtn.setEnabled(block == null);
+		String status = p.isLit(r.getId()) ? "내 지도에 불 켜짐"
+				: p.deliveryCount(r.getId()) > 0 ? "배달 1/2 · 한 번 더 주문하면 점등" : "불 꺼짐 · 방문 1회 또는 배달 2회로 점등";
+		bottomNote.setText(status);
+
 		detailBox.revalidate();
 		detailBox.repaint();
-		SwingUtilities.invokeLater(() -> {
+		if (toTop) SwingUtilities.invokeLater(() -> {
 			detailBox.revalidate();
 			((JViewport) detailBox.getParent()).setViewPosition(new Point(0, 0));
 		});
 	}
 
-	private String groupTitle(Level lv) {
-		return lv == Level.MORE ? "주의할 점" : lv == Level.SAME ? "주변 식당과 비슷한 점" : "오히려 나은 점";
-	}
-
-	private JPanel weaknessCard(Weakness w, int max, int analyzed) {
-		Level level = w.getLevel();
-		RoundPanel c = new RoundPanel(Color.WHITE, 0, false);      // 박스 없이 항목 사이의 선으로만 나눈다
+	// 외부 리뷰 항목 하나: 아이콘 | 이름·건수 | ⌄. 누르면 최신 리뷰 두 개와 '모두 보기'가 펼쳐진다
+	private JPanel itemCard(Restaurant r, String item, int count) {
+		RoundPanel c = new RoundPanel(Color.WHITE, 0, false);
 		c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS));
-		c.setBorder(new EmptyBorder(14, 0, 14, 0));
+		c.setBorder(new EmptyBorder(12, 0, 12, 0));
 
-		// 접힌 상태에서 보이는 줄: 아이콘 칸, 이름과 배지, 큰 퍼센트
 		JPanel head = new JPanel(new BorderLayout(12, 0)) {
-			// 요약 문장이 폭에 따라 줄 수가 바뀌므로 높이를 그때그때 계산한다
 			@Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
 		};
 		head.setOpaque(false);
 		head.setAlignmentX(LEFT_ALIGNMENT);
 		c.pressableBy(head);
-		head.add(new IconTile(w.getName(), Style.BG, level.getColor(), 46), BorderLayout.WEST);
+		head.add(new IconTile(item, Style.BG, Style.BRAND, 42), BorderLayout.WEST);
 		JPanel mid = new JPanel();
 		mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
 		mid.setOpaque(false);
-		mid.add(Style.text(w.getName(), 16, true, Style.INK));
-		mid.add(Box.createVerticalStrut(3));
-		mid.add(Style.wrap(w.getHeadline(), 13, false, new Color(78, 86, 95)));
+		mid.add(Style.text(item, 15, true, Style.INK));
+		mid.add(Style.text("분석한 " + r.getAnalyzed() + "건 중 " + item + " 언급 " + count + "건", 12, false, Style.SUB));
 		head.add(mid, BorderLayout.CENTER);
-		JPanel nums = new JPanel();
-		nums.setLayout(new BoxLayout(nums, BoxLayout.Y_AXIS));
-		nums.setOpaque(false);
-		JLabel rate = Style.text(w.getRate() + "%", 18, true, level == Level.SAME ? Style.INK : level.getColor());
-		rate.setAlignmentX(RIGHT_ALIGNMENT);
-		JLabel avg = Style.text("주변 " + w.getAvg() + "%", 11, false, Style.SUB);
-		avg.setAlignmentX(RIGHT_ALIGNMENT);
-		nums.add(rate);
-		nums.add(avg);
-		// 퍼센트 옆 ⌄/⌃ : 그 자리에서 펼쳐지고 접힌다는 표시
 		Chevron arrow = new Chevron(Chevron.Dir.DOWN, new Color(170, 176, 173));
 		JPanel east = new JPanel(new BorderLayout(8, 0));
 		east.setOpaque(false);
-		east.add(nums, BorderLayout.CENTER);
+		east.add(Style.text(count + "건", 16, true, Style.INK), BorderLayout.CENTER);
 		east.add(arrow, BorderLayout.EAST);
 		head.add(east, BorderLayout.EAST);
 		c.add(head);
 
-		// 펼친 상태에서 보이는 내용
 		JPanel body = new JPanel();
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.setOpaque(false);
 		body.setAlignmentX(LEFT_ALIGNMENT);
-		body.setBorder(new EmptyBorder(12, 0, 0, 0));
-		body.add(barRow("이 식당", w.getRate(), max, level.getColor(), true));
-		body.add(barRow("주변", w.getAvg(), max, new Color(196, 202, 199), false));
-		ArrayList<Quote> quotes = w.getQuotes();
-		if (quotes.size() > 0) {
-			RoundPanel qp = new RoundPanel(Style.BG, 14, false);
-			qp.setLayout(new BoxLayout(qp, BoxLayout.Y_AXIS));
-			qp.setBorder(new EmptyBorder(10, 12, 10, 12));
-			for (int i = 0; i < Math.min(2, quotes.size()); i++) {
-				if (i > 0) qp.add(Box.createVerticalStrut(10));
-				qp.add(new ReviewItem(quotes.get(i)));
-			}
-			body.add(Box.createVerticalStrut(8));
-			body.add(qp);
-			JPanel all = Style.row();
-			all.add(Style.text("리뷰 " + quotes.size() + "건 모두 보기", 13, true, Style.INK));
-			all.add(Box.createHorizontalStrut(4));
-			all.add(new Chevron(Chevron.Dir.RIGHT, Style.INK));
-			all.setBorder(new EmptyBorder(10, 2, 2, 0));
-			all.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-			all.addMouseListener(new MouseAdapter() {
-				@Override public void mouseClicked(MouseEvent e) { app.openReviews(current, showVisit ? "방문" : "배달", w); }
-			});
-			body.add(all);
-		} else {
-			// 언급한 리뷰가 없으면 없다고 알려 준다
-			RoundPanel empty = new RoundPanel(Style.BG, 14, false);
-			empty.setLayout(new BoxLayout(empty, BoxLayout.Y_AXIS));
-			empty.setBorder(new EmptyBorder(10, 12, 10, 12));
-			empty.add(Style.wrap("분석한 리뷰 " + analyzed + "건 중 '" + w.getName() + "' 불편을 언급한 리뷰가 없어요.", 13, false, Style.SUB));
-			if (level == Level.LESS)
-				empty.add(Style.wrap("주변 식당보다 좋은 점이에요!", 13, true, Level.LESS.getColor()));
-			body.add(Box.createVerticalStrut(8));
-			body.add(empty);
+		body.setBorder(new EmptyBorder(10, 0, 0, 0));
+		ArrayList<Quote> quotes = r.quotesFor(item);
+		RoundPanel qp = new RoundPanel(Style.BG, 14, false);
+		qp.setLayout(new BoxLayout(qp, BoxLayout.Y_AXIS));
+		qp.setBorder(new EmptyBorder(10, 12, 10, 12));
+		for (int i = 0; i < Math.min(2, quotes.size()); i++) {
+			if (i > 0) qp.add(Box.createVerticalStrut(10));
+			qp.add(new ReviewItem(quotes.get(i)));
 		}
-		if (w.getComment() != null || level == Level.MORE) {
-			RoundPanel owner = new RoundPanel(Style.BRAND_SOFT, 14, false);
-			owner.setLayout(new BoxLayout(owner, BoxLayout.Y_AXIS));
-			owner.setBorder(new EmptyBorder(10, 12, 10, 12));
-			owner.add(Style.text("사장님 한마디", 11, true, Style.BRAND));
-			if (w.getComment() != null)
-				owner.add(Style.wrap(w.getComment(), 13, false, Style.INK));
-			else
-				owner.add(Style.text("아직 등록된 한마디가 없어요", 12, false, Style.SUB));
-			body.add(Box.createVerticalStrut(8));
-			body.add(owner);
-		}
-		// 최근 손님이 지금 상태를 알려 주는 세 버튼 (리뷰 불편 비율과는 따로 센다)
-		body.add(new VotePanel(w.getVotes(), showVisit ? "방문자" : "주문자", app));
-		// 처음엔 모두 접어서 요약 문장만 빠르게 훑게 한다. 누르면 펼쳐진다
+		body.add(qp);
+		JPanel all = Style.row();
+		all.add(Style.text("리뷰 " + quotes.size() + "건 모두 보기", 13, true, Style.INK));
+		all.add(Box.createHorizontalStrut(4));
+		all.add(new Chevron(Chevron.Dir.RIGHT, Style.INK));
+		all.setBorder(new EmptyBorder(10, 2, 2, 0));
+		all.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		all.addMouseListener(new MouseAdapter() {
+			@Override public void mouseClicked(MouseEvent e) { app.openReviews(r, item); }
+		});
+		body.add(all);
+		// 최근 손님이 지금 상태를 알려 주는 세 버튼 (경험치 없음)
+		body.add(new VotePanel(state, r.getId(), item, app));
 		body.setVisible(false);
 		c.add(body);
 
 		head.addMouseListener(new MouseAdapter() {
 			@Override public void mouseClicked(MouseEvent e) {
 				body.setVisible(!body.isVisible());
+				DragScroll.revealOpened(head, body, body.isVisible());
 				arrow.setDir(body.isVisible() ? Chevron.Dir.UP : Chevron.Dir.DOWN);
 				c.revalidate();
 				c.repaint();
@@ -302,27 +298,74 @@ public class DetailScreen extends JPanel {
 		return c;
 	}
 
-	private JPanel barRow(String who, int value, int max, Color color, boolean strong) {
-		JPanel row = new JPanel(new BorderLayout(10, 0));
-		row.setOpaque(false);
-		row.setAlignmentX(LEFT_ALIGNMENT);
-		JLabel name = Style.text(who, 12, strong, strong ? Style.INK : Style.SUB);
-		name.setPreferredSize(new Dimension(44, 20));
-		row.add(name, BorderLayout.WEST);
-		row.add(new ThinBar(value, max, color), BorderLayout.CENTER);
-		JLabel num = Style.text(value + "%", 12, strong, strong ? Style.INK : Style.SUB);
-		num.setPreferredSize(new Dimension(34, 20));
-		num.setHorizontalAlignment(SwingConstants.RIGHT);
-		row.add(num, BorderLayout.EAST);
-		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-		return row;
+	// 손님 후기 요약: '다 좋았어요 / 불편했어요' 두 갈래 비율과 막대 하나. 누르면 항목별 화면이 열린다
+	private JPanel voicesSection(Restaurant r) {
+		ShopVoices v = state.voicesOf(r.getId());
+		JPanel box = new JPanel();
+		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+		box.setOpaque(false);
+		box.setAlignmentX(LEFT_ALIGNMENT);
+		JPanel head = new JPanel(new BorderLayout());
+		head.setOpaque(false);
+		head.setAlignmentX(LEFT_ALIGNMENT);
+		head.add(Style.text("손님 후기", 17, true, Style.INK), BorderLayout.WEST);
+		if (v.getValid() > 0) head.add(Style.text("응답 " + v.getValid() + "건", 13, false, Style.SUB), BorderLayout.EAST);
+		head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height));
+		box.add(head);
+		box.add(Box.createVerticalStrut(8));
+		if (v.getValid() == 0) {
+			box.add(Style.wrap("아직 남긴 후기가 없어요.", 13, false, Style.SUB));
+			return box;
+		}
+		RoundPanel card = new RoundPanel(Style.BG, 14, false);
+		card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+		card.setBorder(new EmptyBorder(12, 14, 12, 14));
+		card.add(new VoicesScreen.SplitBar(v.getGood(), v.getBad()));
+		card.add(Box.createVerticalStrut(8));
+		JPanel labels = new JPanel(new BorderLayout());
+		labels.setOpaque(false);
+		labels.setAlignmentX(LEFT_ALIGNMENT);
+		labels.add(VoicesScreen.share("다 좋았어요", v.getGood(), v.getValid(), VoicesScreen.GOOD), BorderLayout.WEST);
+		labels.add(VoicesScreen.share("아쉬웠어요", v.getBad(), v.getValid(), VoicesScreen.BAD), BorderLayout.EAST);
+		labels.setMaximumSize(new Dimension(Integer.MAX_VALUE, labels.getPreferredSize().height));
+		card.add(labels);
+		card.add(Box.createVerticalStrut(10));
+		JPanel more = Style.row();
+		more.add(Style.text("자세히 보기", 13, true, Style.INK));
+		more.add(Box.createHorizontalStrut(4));
+		more.add(new Chevron(Chevron.Dir.RIGHT, Style.INK));
+		card.add(more);
+		card.pressableBy(card);
+		card.addMouseListener(new MouseAdapter() {
+			@Override public void mouseClicked(MouseEvent e) { app.openVoices(r); }
+		});
+		box.add(card);
+		return box;
 	}
 
-	// 부품을 위아래 가운데에 놓는 칸
-	private static JPanel centered(JComponent c) {
-		JPanel p = new JPanel(new GridBagLayout());
-		p.setOpaque(false);
-		p.add(c);
-		return p;
+	private static JButton bottomButton(String text) {
+		JButton b = new MotionButton(text) {
+			@Override protected void paintComponent(Graphics g) {
+				Graphics2D g2 = (Graphics2D) g.create();
+				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+				Color bg = !isEnabled() ? new Color(236, 238, 241) : Style.BRAND;
+				if (getModel().isPressed()) bg = bg.darker();
+				g2.setColor(bg);
+				g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+				g2.setFont(getFont());
+				FontMetrics fm = g2.getFontMetrics();
+				g2.setColor(!isEnabled() ? new Color(160, 166, 172) : Color.WHITE);
+				g2.drawString(getText(), (getWidth() - fm.stringWidth(getText())) / 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+				g2.dispose();
+			}
+		};
+		b.setFont(Style.font(13, true));
+		b.setPreferredSize(new Dimension(140, 38));
+		b.setBorderPainted(false);
+		b.setContentAreaFilled(false);
+		b.setFocusPainted(false);
+		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		return b;
 	}
 }

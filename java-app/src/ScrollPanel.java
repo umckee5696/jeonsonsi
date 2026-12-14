@@ -30,7 +30,8 @@ class ScrollPanel extends JPanel implements Scrollable {
 		Graphics2D g2 = (Graphics2D) g.create();
 		Rectangle clip = g2.getClipBounds();
 		if (clip == null) clip = new Rectangle(0, 0, getWidth(), getHeight());
-		g2.setColor(getBackground());
+		g2.setColor(overscroll < 0 && getParent() instanceof JViewport viewport
+				? viewport.getBackground() : getBackground());
 		g2.fill(clip);                 // 밀려서 드러난 빈 곳은 바탕색으로
 		g2.translate(0, overscroll);
 		super.paint(g2);

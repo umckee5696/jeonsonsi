@@ -7,7 +7,49 @@ import javax.swing.*;
 class DragScroll implements java.awt.event.AWTEventListener {
 	// 앱 전체의 마우스 누르기·끌기·떼기를 받도록 한 번만 등록한다
 	static void enable() {
-		Toolkit.getDefaultToolkit().addAWTEventListener(new DragScroll(), AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+		Toolkit.getDefaultToolkit().addAWTEventListener(new DragScroll(), AWTEvent.MOUSE_WHEEL_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+	}
+
+	private static Timer reveal;
+	private static int request;
+
+	private static void cancelReveal() {
+		request++;
+		if (reveal != null) reveal.stop();
+		reveal = null;
+	}
+
+	// 펼친 뒤 실제 배치가 끝나면 제목을 남겨 두고 아래로 잘린 만큼만 이동한다.
+	static void revealOpened(JComponent heading, JComponent end, boolean open) {
+		cancelReveal();
+		if (!open) return;
+		int id = request;
+		SwingUtilities.invokeLater(() -> {
+			if (request != id || !end.isShowing()) return;
+			JViewport v = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, end);
+			if (v == null) return;
+			v.validate();
+			Component view = v.getView();
+			int top = SwingUtilities.convertPoint(heading,0,0,view).y;
+			int bottom = SwingUtilities.convertPoint(end,0,end.getHeight(),view).y;
+			int start = v.getViewPosition().y;
+			int height = v.getExtentSize().height;
+			if (bottom <= start + height) return;
+			int goal = Math.min(Math.min(bottom - height + 8, top - 12), view.getHeight() - height);
+			if (goal <= start) return;
+			long began = System.nanoTime();
+			reveal = new Timer(15, e -> {
+				if (id != request || !end.isShowing() || v.getView() != view) {
+					((Timer)e.getSource()).stop();
+					return;
+				}
+				double t = Math.min(1, (System.nanoTime()-began)/250000000.0);
+				int y = start + (int)Math.round((goal-start)*t*t*(3-2*t));
+				v.setViewPosition(new Point(v.getViewPosition().x,y));
+				if (t >= 1) cancelReveal();
+			});
+			reveal.start();
+		});
 	}
 
 	private JViewport viewport;
@@ -26,6 +68,8 @@ class DragScroll implements java.awt.event.AWTEventListener {
 	public void eventDispatched(AWTEvent ev) {
 		if (!(ev instanceof java.awt.event.MouseEvent)) return;
 		java.awt.event.MouseEvent e = (java.awt.event.MouseEvent) ev;
+		if (e.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED ||
+				e.getID() == java.awt.event.MouseEvent.MOUSE_WHEEL) cancelReveal();
 		switch (e.getID()) {
 			case java.awt.event.MouseEvent.MOUSE_PRESSED:
 				// 바탕처럼 마우스 반응이 없는 곳을 누르면 창이 이벤트를 받으므로, 누른 자리의 가장 안쪽 부품을 직접 찾는다
@@ -36,6 +80,15 @@ class DragScroll implements java.awt.event.AWTEventListener {
 				if (sp == null) { viewport = null; return; }
 				if (bounce != null) bounce.stop();
 				if (fling != null) fling.stop();
+				// 분류처럼 자체 이동 영역에서 시작한 드래그는 바깥 목록을 당기지 않는다.
+				JViewport inner = hit instanceof JViewport v ? v
+						: (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, hit);
+				if (inner != null && inner != sp.getViewport()) {
+					setOver(sp.getViewport(), 0);
+					viewport = null;
+					dragging = false;
+					return;
+				}
 				viewport = sp.getViewport();
 				samples.clear();
 				start = e.getLocationOnScreen();

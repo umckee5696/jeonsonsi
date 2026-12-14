@@ -101,18 +101,18 @@ public class Style {
 	}
 
 	static JButton circleButton(String mark) {
-		JButton b = new JButton() {
+		JButton b = new MotionButton() {
 			@Override protected void paintComponent(Graphics g) {
 				Graphics2D g2 = (Graphics2D) g.create();
 				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 				int w = getWidth(), h = getHeight(), cx = w / 2, cy = h / 2;
 				g2.setColor(Color.WHITE);
-				g2.fillOval(0, 0, w - 1, h - 1);
+				g2.fillOval(3, 3, w - 7, h - 7);
 				g2.setColor(INK);
 				g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 				if (mark.equals("back")) {
-					g2.drawLine(cx + 3, cy - 7, cx - 4, cy);
-					g2.drawLine(cx - 4, cy, cx + 3, cy + 7);
+					g2.drawLine(cx + 3, cy - 6, cx - 3, cy);
+					g2.drawLine(cx - 3, cy, cx + 3, cy + 6);
 				} else {
 					// 지도 핀: 원 + 아래 꼭짓점
 					g2.drawOval(cx - 6, cy - 9, 12, 12);
@@ -142,5 +142,28 @@ public class Style {
 		sp.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
 		sp.getVerticalScrollBar().setPreferredSize(new Dimension(0, 0));
 		return sp;
+	}
+
+	static JLayer<JScrollPane> fadeTop(JScrollPane sp, Color bg, int limit) {
+		return fadeTop(sp, () -> bg, limit);
+	}
+
+	static JLayer<JScrollPane> fadeTop(JScrollPane sp, java.util.function.Supplier<Color> color, int limit) {
+		JViewport viewport = sp.getViewport();
+		JLayer<JScrollPane> layer = new JLayer<>(sp, new javax.swing.plaf.LayerUI<JScrollPane>() {
+			@Override public void paint(Graphics g, JComponent c) {
+				super.paint(g, c);
+				int height = Math.min(limit, viewport.getViewPosition().y);
+				if (height <= 0) return;
+				Graphics2D ctx = (Graphics2D) g.create();
+				Color bg = color.get();
+				Color clear = new Color(bg.getRed(), bg.getGreen(), bg.getBlue(), 0);
+				ctx.setPaint(new GradientPaint(0, 0, bg, 0, height, clear));
+				ctx.fillRect(0, 0, viewport.getWidth(), height);
+				ctx.dispose();
+			}
+		});
+		viewport.addChangeListener(e -> layer.repaint(0, 0, layer.getWidth(), limit));
+		return layer;
 	}
 }
