@@ -358,7 +358,7 @@ public class DetailScreen extends JPanel {
 			card.add(Style.text("많이 언급된 아쉬운 점",16,true,Style.INK));
 			card.add(Box.createVerticalStrut(4));
 			int shown = 0;
-			for (var entry : v.getItemCounts().entrySet()) {
+			for (Map.Entry<String, Integer> entry : v.getItemCounts().entrySet()) {
 				if (shown == 2) break;
 				if (shown > 0) card.add(Style.divider());
 				card.add(VoicesScreen.topicHeader(v,entry.getKey(),entry.getValue(),null));

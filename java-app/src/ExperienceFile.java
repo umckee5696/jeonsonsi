@@ -10,6 +10,8 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 
 // 전손시 리뷰를 UTF-8 글 파일로 읽고 쓴다. 한 줄에 한 제출:
 //   제출 ID|식당 ID|방문 또는 배달|날짜|응답|글
@@ -29,6 +31,7 @@ class ExperienceFile {
 	List<Experience> load() throws IOException {
 		List<Experience> out = new ArrayList<>();
 		if (!file.exists()) return out;
+		Set<String> seenIds = new HashSet<>();
 		BufferedReader in = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8));
 		try {
 			String line;
@@ -39,7 +42,7 @@ class ExperienceFile {
 				String[] p = line.split("\\|", -1);
 				try {
 					Experience e = Experience.parse(p[0], p[1], UseMode.of(p[2]), LocalDate.parse(p[3]), p[4], unescape(p[5]));
-					if (out.stream().noneMatch(x -> x.getId().equals(e.getId()))) out.add(e);
+					if (seenIds.add(e.getId())) out.add(e);
 				} catch (RuntimeException ex) {
 					throw new IOException(file.getName() + " " + lineNo + "번째 줄을 읽지 못했어요: " + ex.getMessage());
 				}

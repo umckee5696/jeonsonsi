@@ -152,18 +152,22 @@ final class SchoolScreen extends JPanel {
 		return result;
 	}
 
+	private static BufferedImage schoolSymbol(String file, BufferedImage source) {
+		switch (file) {
+			case "hansung.jpg": return hansungMark(source.getSubimage(230, 65, 218, 218));
+			case "korea.png": return source.getSubimage(0, 0, 209, 281);
+			case "kookmin.png": return source.getSubimage(59, 59, 124, 124);
+			case "skku.png": return source.getSubimage(43, 43, 182, 182);
+			case "sungshin.jpg": return source.getSubimage(19, 18, 106, 106);
+			default: return source;
+		}
+	}
+
 	static Icon mark(String file, int size) {
 		try {
 			BufferedImage source = ImageIO.read(new File("icons/schools", file));
 			// 대학별 원본에서 컬러 심볼 영역만 표시한다.
-			BufferedImage img = switch (file) {
-				case "hansung.jpg" -> hansungMark(source.getSubimage(230, 65, 218, 218));
-				case "korea.png" -> source.getSubimage(0, 0, 209, 281);
-				case "kookmin.png" -> source.getSubimage(59, 59, 124, 124);
-				case "skku.png" -> source.getSubimage(43, 43, 182, 182);
-				case "sungshin.jpg" -> source.getSubimage(19, 18, 106, 106);
-				default -> source;
-			};
+			BufferedImage img = schoolSymbol(file, source);
 			return new Icon() {
 				public int getIconWidth() { return size; }
 				public int getIconHeight() { return size; }

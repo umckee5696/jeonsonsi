@@ -8,51 +8,72 @@ record ShopBlock(Point center,List<Restaurant> members,double scale) {
     private static final int MAX_DISTANCE=112;
 
     // 가장 가까운 두 묶음부터 합친다. 양 끝 가게가 멀어지거나 큰길을 건너는 묶음은 만들지 않는다.
-    static List<ShopBlock> group(Map<Restaurant,Point> shops,List<Line2D> main){
-        List<List<Restaurant>> groups=new ArrayList<>();
-        for(Restaurant r:shops.keySet())groups.add(new ArrayList<>(List.of(r)));
-        while(true){
-            int left=-1,right=-1;
-            double best=MAX_DISTANCE*MAX_DISTANCE+1;
-            for(int i=0;i<groups.size();i++)for(int j=i+1;j<groups.size();j++){
-                var a=groups.get(i);
-                var b=groups.get(j);
-                if(a.size()+b.size()>4)continue;
-                double distance=diameterSq(a,b,shops,main,best);
-                if(distance<best){
-                    best=distance;
-                    left=i;
-                    right=j;
+    static List<ShopBlock> group(Map<Restaurant, Point> shops, List<Line2D> main) {
+        List<List<Restaurant>> groups = new ArrayList<>();
+        for (Restaurant shop : shops.keySet()) {
+            List<Restaurant> group = new ArrayList<>();
+            group.add(shop);
+            groups.add(group);
+        }
+        while (groups.size() > 1) {
+            int left = -1;
+            int right = -1;
+            double best = MAX_DISTANCE * MAX_DISTANCE + 1;
+            for (int i = 0; i < groups.size(); i++) {
+                List<Restaurant> a = groups.get(i);
+                for (int j = i + 1; j < groups.size(); j++) {
+                    List<Restaurant> b = groups.get(j);
+                    if (a.size() + b.size() > 4) continue;
+                    double distance = diameterSq(a, b, shops, main, best);
+                    if (distance < best) {
+                        best = distance;
+                        left = i;
+                        right = j;
+                    }
                 }
             }
-            if(left<0)break;
+            if (left < 0) break;
             groups.get(left).addAll(groups.remove(right));
         }
-        List<Point> centers=new ArrayList<>();
-        for(var group:groups){
-            group.sort(Comparator.comparingInt(r->shops.get(r).x));
-            int x=0,y=0;
-            for(Restaurant r:group){x+=shops.get(r).x;y+=shops.get(r).y;}
-            centers.add(new Point(x/group.size(),y/group.size()));
+
+        // 왼쪽 가게부터 창문을 배정하고, 가게들의 평균 좌표를 건물 중심으로 쓴다.
+        List<Point> centers = new ArrayList<>();
+        for (List<Restaurant> group : groups) {
+            group.sort((a, b) -> Integer.compare(shops.get(a).x, shops.get(b).x));
+            int x = 0;
+            int y = 0;
+            for (Restaurant shop : group) {
+                x += shops.get(shop).x;
+                y += shops.get(shop).y;
+            }
+            centers.add(new Point(x / group.size(), y / group.size()));
         }
-        List<ShopBlock> blocks=new ArrayList<>();
-        for(int i=0;i<groups.size();i++){
-            Point p=centers.get(i);
-            double width=50+7*groups.get(i).size();
-            for(Point other:centers)if(other!=p)width=Math.min(width,p.distance(other)*.92);
-            blocks.add(new ShopBlock(p,List.copyOf(groups.get(i)),width/56));
+
+        List<ShopBlock> blocks = new ArrayList<>();
+        for (int i = 0; i < groups.size(); i++) {
+            Point center = centers.get(i);
+            double width = 50 + 7 * groups.get(i).size();
+            for (Point other : centers) {
+                if (other != center) width = Math.min(width, center.distance(other) * .92);
+            }
+            blocks.add(new ShopBlock(center, List.copyOf(groups.get(i)), width / 56));
         }
         return List.copyOf(blocks);
     }
 
-    private static double diameterSq(List<Restaurant> a,List<Restaurant> b,
-            Map<Restaurant,Point> shops,List<Line2D> main,double limit){
-        double farthest=0;
-        for(var r:a)for(var s:b){
-            Point p=shops.get(r),q=shops.get(s);
-            farthest=Math.max(farthest,p.distanceSq(q));
-            if(farthest>=limit)return limit;
-            for(Line2D road:main)if(road.intersectsLine(p.x,p.y,q.x,q.y))return limit;
+    private static double diameterSq(List<Restaurant> a, List<Restaurant> b,
+            Map<Restaurant, Point> shops, List<Line2D> main, double limit) {
+        double farthest = 0;
+        for (Restaurant first : a) {
+            for (Restaurant second : b) {
+                Point p = shops.get(first);
+                Point q = shops.get(second);
+                farthest = Math.max(farthest, p.distanceSq(q));
+                if (farthest >= limit) return limit;
+                for (Line2D road : main) {
+                    if (road.intersectsLine(p.x, p.y, q.x, q.y)) return limit;
+                }
+            }
         }
         return farthest;
     }

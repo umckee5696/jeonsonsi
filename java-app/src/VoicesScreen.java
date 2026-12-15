@@ -1,4 +1,6 @@
 import java.awt.*;
+import java.util.List;
+import java.util.Map;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
@@ -136,6 +138,14 @@ class VoicesScreen extends JPanel {
 		return top;
 	}
 
+	private static String detailTitle(String item) {
+		switch (item) {
+			case "웨이팅": return "대기 시간";
+			case "배달 지연": return "예정보다 늦은 시간";
+			default: return "세부 응답";
+		}
+	}
+
 	private JPanel itemRow(ShopVoices v, String item, int n) {
 		RoundPanel row = new RoundPanel(Color.WHITE,12,false);
 		row.setLayout(new BoxLayout(row,BoxLayout.Y_AXIS));
@@ -149,11 +159,7 @@ class VoicesScreen extends JPanel {
 		detail.setLayout(new BoxLayout(detail,BoxLayout.Y_AXIS));
 		detail.setBorder(new EmptyBorder(2,38,8,0));
 		JPanel line = Style.row();
-		String label = switch (item) {
-			case "웨이팅" -> "대기 시간";
-			case "배달 지연" -> "예정보다 늦은 시간";
-			default -> "세부 응답";
-		};
+		String label = detailTitle(item);
 		line.add(Style.text(label,12,true,Style.INK));
 		line.add(Box.createHorizontalGlue());
 		int written = v.storyCounts().getOrDefault(item,0);
@@ -184,6 +190,14 @@ class VoicesScreen extends JPanel {
 		return row;
 	}
 
+	private static String levelLabel(String level) {
+		switch (level) {
+			case "10분 이내": return "10분 이내 (이전)";
+			case "10~20분 늦었어요": return "10~20분 (이전)";
+			default: return level.replace(" 늦었어요","");
+		}
+	}
+
 	// 각 막대의 분모는 이 항목을 선택한 후기 수다. 글을 쓰지 않은 응답도 포함한다.
 	static JPanel distribution(ShopVoices voices, String item) {
 		int mentions = voices.getItemCounts().getOrDefault(item,0);
@@ -196,19 +210,17 @@ class VoicesScreen extends JPanel {
 		labels.setOpaque(false);
 		bars.setOpaque(false);
 		counts.setOpaque(false);
-		voices.levelsOf(item).forEach((level,count) -> {
-			String label = switch (level) {
-				case "10분 이내" -> "10분 이내 (이전)";
-				case "10~20분 늦었어요" -> "10~20분 (이전)";
-				default -> level.replace(" 늦었어요","");
-			};
+		Map<String, Integer> levels = voices.levelsOf(item);
+		for (String level : levels.keySet()) {
+			int count = levels.get(level);
+			String label = levelLabel(level);
 			Color ink = count == 0 ? Style.SUB : Style.INK;
 			labels.add(Style.text(label,12,false,ink));
 			bars.add(new LevelBar(count,mentions));
 			JLabel value = Style.text(count+"건",12,count>0,ink);
 			value.setHorizontalAlignment(SwingConstants.RIGHT);
 			counts.add(value);
-		});
+		}
 		chart.add(labels,BorderLayout.WEST);
 		chart.add(bars,BorderLayout.CENTER);
 		chart.add(counts,BorderLayout.EAST);
@@ -318,7 +330,7 @@ class VoicesScreen extends JPanel {
 	private void fillStories(JPanel rows, ShopVoices voices) {
 		rows.removeAll();
 		boolean first = true;
-		var stories = voices.stories(order, selected, filters.mode());
+		List<Experience> stories = voices.stories(order, selected, filters.mode());
 		storyCount.setText("  " + stories.size() + "건");
 		if (stories.isEmpty()) {
 			rows.add(Box.createVerticalStrut(10));

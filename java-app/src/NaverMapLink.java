@@ -28,6 +28,8 @@ final class NaverMapLink {
 	}
 
 	static void browse(String link) throws IOException {
-		open(URI.create(link), Desktop.getDesktop()::browse);
+		URI web = URI.create(link);
+		Desktop desktop = Desktop.getDesktop();
+		open(web, uri -> desktop.browse(uri));
 	}
 }

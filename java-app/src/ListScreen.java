@@ -2,6 +2,8 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
@@ -160,7 +162,7 @@ public class ListScreen extends JPanel {
 		sp.getViewport().setBackground(Color.WHITE);
 		add(Style.fadeTop(sp, Color.WHITE, 22), BorderLayout.CENTER);
 		showList(list.search(""));   // 리뷰가 적은 식당도 모두 보여 준다
-		state.addListener(this::refresh);
+		state.addListener(() -> refresh());
 		refresh();
 	}
 
@@ -177,7 +179,7 @@ public class ListScreen extends JPanel {
 		// 종류 칩으로 고른 묶음만 남긴다 (검색·정렬은 그 안에서 그대로)
 		ArrayList<Restaurant> picked = new ArrayList<>();
 		for (Restaurant r : items) if (group == null || r.getGroup().equals(group)) picked.add(r);
-		var voices = new java.util.HashMap<Restaurant, ShopVoices>();
+		Map<Restaurant, ShopVoices> voices = new HashMap<>();
 		for (Restaurant r : picked) voices.put(r, state.voicesOf(r.getId()));
 		items = list.sorted(picked, sortMode, voices);
 		int minimum = RestaurantList.minimum(sortMode);
@@ -416,7 +418,7 @@ public class ListScreen extends JPanel {
 	}
 
 	private Image photo(String f) {
-		return PHOTOS.computeIfAbsent(f, this::loadIcon);
+		return PHOTOS.computeIfAbsent(f, file -> loadIcon(file));
 	}
 
 	private static void addCount(JPanel row, String source, int bad, int total) {

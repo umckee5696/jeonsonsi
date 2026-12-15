@@ -2,6 +2,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 
 // 로그인 담당: 회원 목록, 이메일 인증, 로그인 유지(session.txt), 회원마다 기록 폴더를 맡는다.
@@ -92,7 +93,7 @@ class AccountService {
 		new File(base, "session.txt").delete();
 	}
 
-	private java.nio.file.Path schoolFile(User user) {
+	private Path schoolFile(User user) {
 		return base.toPath().resolve("users").resolve(user.getId()).resolve("school.txt");
 	}
 
@@ -106,7 +107,7 @@ class AccountService {
 	}
 
 	void selectHansung(User user) throws IOException {
-		var file = schoolFile(user);
+		Path file = schoolFile(user);
 		Files.createDirectories(file.getParent());
 		Files.writeString(file, "hansung");
 	}

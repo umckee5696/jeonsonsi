@@ -116,7 +116,7 @@ class HighlightText extends JComponent {
 		super.setBounds(x, y, w, h);
 		if (w != lastWidth) {
 			lastWidth = w;
-			SwingUtilities.invokeLater(this::revalidate);
+			SwingUtilities.invokeLater(() -> revalidate());
 		}
 	}
 

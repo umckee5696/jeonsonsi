@@ -65,7 +65,9 @@ final class StoryFilters extends JPanel {
 		choices.setBorder(new EmptyBorder(6,0,3,0));
 		choices.setOpaque(false);
 		choices.setVisible(false);
-		voices.storyCounts().forEach((key,count) -> {
+		Map<String, Integer> counts = voices.storyCounts();
+		for (String key : counts.keySet()) {
+			int count = counts.get(key);
 			MotionButton b = button(key+"  "+count);
 			b.setPreferredSize(new Dimension(130,32));
 			b.addActionListener(e -> {
@@ -74,7 +76,7 @@ final class StoryFilters extends JPanel {
 			});
 			buttons.put(key,b);
 			choices.add(b);
-		});
+		}
 		add(choices);
 		updateLabels();
 	}
@@ -117,15 +119,20 @@ final class StoryFilters extends JPanel {
 	}
 
 	private void updateLabels() {
-		toggle.setText(selected.isEmpty() ? "아쉬운 점" : selected.size()==1 ? selected.iterator().next() : "항목 "+selected.size()+"개");
+		if (selected.isEmpty()) toggle.setText("아쉬운 점");
+		else if (selected.size() == 1) toggle.setText(selected.iterator().next());
+		else toggle.setText("항목 " + selected.size() + "개");
 		mark(toggle,!selected.isEmpty() || choices.isVisible());
 		reset.setVisible(!selected.isEmpty() || mode!=null);
-		modes.forEach((key,b) -> mark(b,key==mode));
-		var counts = voices.storyCounts(mode);
-		buttons.forEach((key,b) -> {
-			b.setText(key+"  "+counts.get(key));
-			mark(b,selected.contains(key));
-		});
+		for (UseMode key : modes.keySet()) {
+			mark(modes.get(key), key == mode);
+		}
+		Map<String, Integer> counts = voices.storyCounts(mode);
+		for (String key : buttons.keySet()) {
+			MotionButton b = buttons.get(key);
+			b.setText(key + "  " + counts.get(key));
+			mark(b, selected.contains(key));
+		}
 	}
 
 	private static void mark(MotionButton b, boolean on) {

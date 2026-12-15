@@ -16,7 +16,7 @@ public class AppFrame extends JFrame {
 	private String screenName = "loading";               // 지금 보이는 화면 이름
 	private final Deque<String> history = new ArrayDeque<>();   // 지나온 화면 (뒤로 가기용)
 
-	private final NavBar navBar = new NavBar(this::goHome, this::goBack);
+	private final NavBar navBar = new NavBar(() -> goHome(), () -> goBack());
 	private final StatusBar statusBar = new StatusBar(Style.font(14, true));   // 맨 위 시각·배터리 줄
 	private JLabel loadingText = Style.text("리뷰를 불러오고 있어요", 15, true, Style.SUB);
 	private final Toast toast = new Toast();
@@ -91,7 +91,7 @@ public class AppFrame extends JFrame {
 		});
 		loginScreen = new LoginScreen(this, state, accounts);
 		cards.add(loginScreen, "login");
-		schoolScreen = new SchoolScreen(this::selectHansung, this::goBack);
+		schoolScreen = new SchoolScreen(() -> selectHansung(), () -> goBack());
 		cards.add(schoolScreen, "school");
 		listScreen = new ListScreen(this, state);
 		detailScreen = new DetailScreen(this, state);
@@ -316,7 +316,7 @@ public class AppFrame extends JFrame {
 			JLayeredPane layers = getLayeredPane();
 			growth.setBounds(SwingUtilities.convertRectangle(cards.getParent(), cards.getBounds(), layers));
 			layers.add(growth, JLayeredPane.POPUP_LAYER);
-			growth.play(SpiritStage.of(from), progress.getStage(), this::stopGain);
+			growth.play(SpiritStage.of(from), progress.getStage(), () -> stopGain());
 		});
 		gainTimer.start();
 	}
@@ -341,7 +341,7 @@ public class AppFrame extends JFrame {
 		Rectangle bounds = SwingUtilities.convertRectangle(area.getParent(), area.getBounds(), layers);
 		preview.setBounds(bounds);
 		layers.add(preview, JLayeredPane.MODAL_LAYER);
-		preview.revealCity(stage, this::closePreview);
+		preview.revealCity(stage, () -> closePreview());
 	}
 
 	private boolean closePreview() {

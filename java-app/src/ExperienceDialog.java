@@ -298,23 +298,30 @@ class ExperienceDialog extends JPanel {
 
 	// 저장은 작업 스레드에서 한다. 그동안 버튼·취소를 막아 두 번 저장되지 않게 한다
 	private void submit(JLabel status) {
-		if (busy || answers().isEmpty()) return;
+		if (busy) return;
+		List<String> selected = answers();
+		if (selected.isEmpty()) return;
 		busy = true;
 		send.setEnabled(false);
 		textArea.setEditable(false);
 		back.setEnabled(false);
 		cancelBtn.setEnabled(false);
 		say(status, "저장하는 중…");
-		Experience e = new Experience(submissionId, shop.getId(), mode, state.today(), answers(), levels, textArea.getText());
+
+		// 입력값은 화면 스레드에서 읽고 파일 저장은 작업 스레드에 맡긴다.
+		Experience review = new Experience(submissionId, shop.getId(), mode, state.today(),
+				selected, levels, textArea.getText());
 		new SwingWorker<ProgressService.Change, Void>() {
 			@Override protected ProgressService.Change doInBackground() throws Exception {
-				return state.submit(e);
+				return state.submit(review);
 			}
 			@Override protected void done() {
 				busy = false;
 				cancelBtn.setEnabled(true);
 				try {
-					app.finishExperience(shop,get());
+					// done()은 화면 스레드에서 호출된다. 저장 결과에 따라 점등과 성장 화면을 연다.
+					ProgressService.Change change = get();
+					app.finishExperience(shop, change);
 				} catch (Exception ex) {
 					Throwable c = ex.getCause() != null ? ex.getCause() : ex;
 					say(status, c instanceof IllegalStateException ? c.getMessage()

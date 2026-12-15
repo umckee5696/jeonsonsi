@@ -72,7 +72,11 @@ final class WalkScene {
             for (int i=1;i<path.size();i++) segments.add(new Line2D.Double(path.get(i-1),path.get(i)));
         }
         List<Restaurant> order = new ArrayList<>(list.getAll());
-        order.sort(Comparator.comparingInt(Restaurant::getMapY).thenComparing(Restaurant::getId));
+        order.sort((a, b) -> {
+            int byY = Integer.compare(a.getMapY(), b.getMapY());
+            if (byY != 0) return byY;
+            return a.getId().compareTo(b.getId());
+        });
         for (Restaurant r : order) {
             Point target = project(r.getMapX(),r.getMapY());
             boolean schoolSide=stream.originalSchoolSide(target);
@@ -137,6 +141,37 @@ final class WalkScene {
         }
     }
 
+    private static int firstVisibleAt(MapObject item) {
+        switch (item) {
+            case HOUSE:
+            case VILLA:
+            case TREE: return 5;
+            case BOOKSHOP:
+            case STORE:
+            case PARK:
+            case BUS_STOP: return 15;
+            case POPLAR: return 20;
+            case APARTMENT:
+            case BIKES:
+            case SHADE_TREE: return MapMilestone.LANTERNS.getNeed();
+            default: return MapMilestone.PLAZA.getNeed();
+        }
+    }
+
+    private static int siteSize(MapObject item) {
+        switch (item) {
+            case TREE:
+            case POPLAR:
+            case SHADE_TREE:
+            case BIKES: return 48;
+            case APARTMENT:
+            case THEATER:
+            case BANK:
+            case GYM: return 110;
+            default: return 77;
+        }
+    }
+
     // 큰 시설부터 자리를 정해 두어 단계가 올라가도 기존 건물이 이동하지 않는다.
     private void planDistrict(List<Line2D> segments) {
         Random rnd = new Random(1214);
@@ -146,18 +181,8 @@ final class WalkScene {
             MapObject.THEATER,MapObject.BANK,MapObject.GYM,MapObject.SCULPTURE};
         for(int i=0;i<2400;i++){
             MapObject item=blocks[i%blocks.length];
-            int need=switch(item){
-                case HOUSE, VILLA, TREE -> 5;
-                case BOOKSHOP, STORE, PARK, BUS_STOP -> 15;
-                case POPLAR -> 20;
-                case APARTMENT, BIKES, SHADE_TREE -> MapMilestone.LANTERNS.getNeed();
-                default -> MapMilestone.PLAZA.getNeed();
-            };
-            int size=switch(item){
-                case TREE, POPLAR, SHADE_TREE, BIKES -> 48;
-                case APARTMENT, THEATER, BANK, GYM -> 110;
-                default -> 77;
-            };
+            int need = firstVisibleAt(item);
+            int size = siteSize(item);
             if(i<100 && size<100)continue;
             int r=size/2;
             Point p=new Point(70+rnd.nextInt(860),70+rnd.nextInt(1460));
@@ -167,11 +192,20 @@ final class WalkScene {
                     || p.distance(810,1340)<r+78 || p.distance(250,1390)<r+95) continue;
             // 정문에서 오르는 돌계단은 나무와 시설이 가리지 않게 비워 둔다.
             if(Math.abs(p.x-275)<r+55 && Math.abs(p.y-1220)<r+60)continue;
-            if (segments.stream().anyMatch(line->line.ptSegDist(p)<r+33)) continue;
-            if (sites.stream().anyMatch(site->site.point.distance(p)<r+site.size/2+5)) continue;
+            if (overlapsRoadOrSite(p, r, segments)) continue;
             if (sites.size()<3) {item=MapObject.VILLA;need=0;}
             sites.add(new Site(p,size,item,need));
         }
+    }
+
+    private boolean overlapsRoadOrSite(Point p, int radius, List<Line2D> segments) {
+        for (Line2D road : segments) {
+            if (road.ptSegDist(p) < radius + 33) return true;
+        }
+        for (Site site : sites) {
+            if (site.point.distance(p) < radius + site.size / 2 + 5) return true;
+        }
+        return false;
     }
 
     private void pathGrove(int x,int y,int size,MapObject tree){
@@ -189,7 +223,7 @@ final class WalkScene {
 
     private final Map<Restaurant,ShopFront> fronts = new HashMap<>();
     private ShopFront front(Restaurant r) {
-        return fronts.computeIfAbsent(r, ShopFront::pick);
+        return fronts.computeIfAbsent(r, shop -> ShopFront.pick(shop));
     }
 
     private static void glow(Graphics2D g,double x,double y,double radius,float strength) {
@@ -494,8 +528,11 @@ final class WalkScene {
         SpiritEffect effect=reveal(stage);
         if(MapMilestone.FESTIVAL.reached(lit.size())) effect.enableFestival();
         if(stage==SpiritStage.SUN_WAVE) effect.reflectOn(this,lit.size());
-        effect.scheduleWindows(windows.entrySet().stream().filter(e->lit.contains(e.getKey().getId()))
-                .map(Map.Entry::getValue).toList());
+        List<Rectangle> litWindows = new ArrayList<>();
+        for (Restaurant shop : windows.keySet()) {
+            if (lit.contains(shop.getId())) litWindows.add(windows.get(shop));
+        }
+        effect.scheduleWindows(litWindows);
         return effect;
     }
 
@@ -529,10 +566,24 @@ final class WalkScene {
         for(Site site:sites){
             if(site.threshold>count)continue;
             boolean tree;
-            switch(site.item){
-                case TREE,POPLAR,SHADE_TREE -> tree=true;
-                case HOUSE,VILLA,STORE,BOOKSHOP,APARTMENT,THEATER,BANK,GYM -> tree=false;
-                default -> {continue;}
+            switch (site.item) {
+                case TREE:
+                case POPLAR:
+                case SHADE_TREE:
+                    tree = true;
+                    break;
+                case HOUSE:
+                case VILLA:
+                case STORE:
+                case BOOKSHOP:
+                case APARTMENT:
+                case THEATER:
+                case BANK:
+                case GYM:
+                    tree = false;
+                    break;
+                default:
+                    continue;
             }
             Point p=site.point;
             double dx=p.x-sun.x,dy=p.y-sun.y;

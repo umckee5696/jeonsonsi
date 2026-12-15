@@ -7,6 +7,6 @@ public class Main {
 		// 윈도우는 디스플레이 배율(125%, 150% 등)을 그대로 따라야 창이 휴대폰 크기로 나온다
 		if (System.getProperty("os.name").toLowerCase().contains("mac"))
 			System.setProperty("sun.java2d.uiScale", "2.4");
-		SwingUtilities.invokeLater(AppFrame::new);
+		SwingUtilities.invokeLater(() -> new AppFrame());
 	}
 }

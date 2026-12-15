@@ -35,17 +35,17 @@ class ComplaintLevels {
 	}
 
 	static String deliveryQuestion(String item) {
-		return switch (item) {
-			case "배달 지연" -> "예정보다 얼마나 늦었나요?";
-			case "음식 식음" -> "받았을 때 음식은 어땠나요?";
-			case "포장 불량" -> "포장에 어떤 문제가 있었나요?";
-			case "최소 주문 금액" -> "최소 주문 금액은 어땠나요?";
-			case "가격" -> "가격은 어땠나요?";
-			case "음식량" -> "음식 양은 어땠나요?";
-			case "맛" -> "음식 맛은 어땠나요?";
-			case "위생" -> "위생 상태는 어땠나요?";
-			default -> throw new IllegalArgumentException(item);
-		};
+		switch (item) {
+			case "배달 지연": return "예정보다 얼마나 늦었나요?";
+			case "음식 식음": return "받았을 때 음식은 어땠나요?";
+			case "포장 불량": return "포장에 어떤 문제가 있었나요?";
+			case "최소 주문 금액": return "최소 주문 금액은 어땠나요?";
+			case "가격": return "가격은 어땠나요?";
+			case "음식량": return "음식 양은 어땠나요?";
+			case "맛": return "음식 맛은 어땠나요?";
+			case "위생": return "위생 상태는 어땠나요?";
+			default: throw new IllegalArgumentException(item);
+		}
 	}
 
 	static String normalize(UseMode mode, String item, String value) {
@@ -53,13 +53,13 @@ class ComplaintLevels {
 			if (value.equals("많이 불편했어요")) return "많이 아쉬웠어요";
 			if (mode == UseMode.DELIVERY && value.equals("다시 가기 어려워요")) return DELIVERY_HYGIENE[2];
 		}
-		if (item.equals("배달 지연")) return switch (value) {
-			case "10~20분 늦음" -> "10~20분 늦었어요";
-			case "20~40분 늦음" -> of(item)[2];
-			case "40분 넘게 늦음" -> of(item)[3];
-			default -> value;
-		};
-		return value;
+		if (!item.equals("배달 지연")) return value;
+		switch (value) {
+			case "10~20분 늦음": return "10~20분 늦었어요";
+			case "20~40분 늦음": return of(item)[2];
+			case "40분 넘게 늦음": return of(item)[3];
+			default: return value;
+		}
 	}
 
 	static boolean isValid(UseMode mode, String item, String level) {

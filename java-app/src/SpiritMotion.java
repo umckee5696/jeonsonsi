@@ -121,15 +121,7 @@ final class SpiritMotion {
 			load(original);
 			if (sun) separateCrest();
 			// 끝 높이, 고정되는 높이, 중심, 반폭, 진폭, 속도 (512 기준)
-			double[] spec = switch (stage) {
-				case CANDLE -> new double[]{105,225,256,135,21,3.6};
-				case LANTERN -> new double[]{54,157,274,109,17,2.85};
-				case STAR -> new double[]{95,187,256,76,16,3.05};
-				case MOON -> new double[]{113,177,268,86,17,2.85};
-				case SUN -> new double[]{134,207,258,94,14,2.95};
-				case GALAXY -> new double[]{77,185,270,108,18,2.85};
-				default -> throw new IllegalArgumentException(stage.name());
-			};
+			double[] spec = tipSettings(stage);
 			double k = side/512.0;
 			top=spec[0]*k;
 			bottom=(int)(spec[1]*k);
@@ -137,6 +129,18 @@ final class SpiritMotion {
 			radius=(int)(spec[3]*k);
 			amplitude=spec[4]*k;
 			speed=spec[5];
+		}
+
+		private static double[] tipSettings(SpiritStage stage) {
+			switch (stage) {
+				case CANDLE: return new double[]{105,225,256,135,21,3.6};
+				case LANTERN: return new double[]{54,157,274,109,17,2.85};
+				case STAR: return new double[]{95,187,256,76,16,3.05};
+				case MOON: return new double[]{113,177,268,86,17,2.85};
+				case SUN: return new double[]{134,207,258,94,14,2.95};
+				case GALAXY: return new double[]{77,185,270,108,18,2.85};
+				default: throw new IllegalArgumentException(stage.name());
+			}
 		}
 
 		void load(Image image) {
@@ -302,7 +306,7 @@ final class SpiritMotion {
 	private static void drawStage(Graphics2D g, SpiritStage stage, double t) {
 		Image image = SpiritImages.of(stage);
 		if (image == null) return;
-		TipMotion tip=tips.computeIfAbsent(stage, TipMotion::new);
+		TipMotion tip=tips.computeIfAbsent(stage, key -> new TipMotion(key));
 		image=tip.sway(t);
 		double bob=5.5*Math.sin(t*(1.42+.046*stage.ordinal())+.6*stage.ordinal());
 		if (tip.crest!=null || tip.moon || stage==SpiritStage.STAR) {
@@ -330,15 +334,20 @@ final class SpiritMotion {
 		}
 
 		switch (stage) {
-			case CANDLE -> light(g,250,275,114,.47+.17*Math.sin(5*t));
-			case LANTERN -> light(g,256,290+22*Math.sin(3*t),126,.44+.24*Math.sin(3*t));
-			case STAR -> {
+			case CANDLE:
+				light(g,250,275,114,.47+.17*Math.sin(5*t));
+				break;
+			case LANTERN:
+				light(g,256,290+22*Math.sin(3*t),126,.44+.24*Math.sin(3*t));
+				break;
+			case STAR: {
 				double a = t*1.8;
 				gleam(g,254,299,36+12*Math.sin(3*t),a);
 				gleam(g,166,147,15+12*Math.sin(a),0);
 				gleam(g,362,356,15-12*Math.sin(a),0);
+				break;
 			}
-			case MOON -> {
+			case MOON: {
 				light(g,238,300,70,.35+.22*Math.cos(t*2));
 				for(int i=0;i<3;i++){
 					double a=t*.95+i*2.094;
@@ -346,8 +355,9 @@ final class SpiritMotion {
 					if(y>0 || Math.abs(x)>99)
 						gleam(g,256+x,265+y-.34*x,11+5*Math.sin(t*3+i),a*.3);
 				}
+				break;
 			}
-			case SUN -> {
+			case SUN: {
 				g.translate(254,320);
 				g.clip(new Ellipse2D.Double(-48,-48,96,96));
 				for(int i=0;i<5;i++){
@@ -356,8 +366,9 @@ final class SpiritMotion {
 					light(g,r*Math.cos(a),r*Math.sin(a),24,.65);
 				}
 				gleam(g,0,0,24+9*Math.sin(3*t),t*.6);
+				break;
 			}
-			case GALAXY -> {
+			case GALAXY: {
 				g.translate(251,300);
 				g.rotate(-.27);
 				g.scale(1,.48);
@@ -372,8 +383,9 @@ final class SpiritMotion {
 					g.draw(arm);
 					gleam(g,48,10,10,0);
 				}
+				break;
 			}
-			default -> { }
+			default: break;
 		}
 	}
 

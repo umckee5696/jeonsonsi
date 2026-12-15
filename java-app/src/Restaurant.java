@@ -100,9 +100,11 @@ class Restaurant {
 	// 항목별 언급 수 (많은 순)
 	Map<String, Integer> itemCounts() {
 		Map<String, Integer> counts = new LinkedHashMap<>();
-		for (ExternalReview r : reviews)
-			for (String item : r.getMarks().keySet())
-				counts.merge(item, 1, Integer::sum);
+		for (ExternalReview r : reviews) {
+			for (String item : r.getMarks().keySet()) {
+				counts.put(item, counts.getOrDefault(item, 0) + 1);
+			}
+		}
 		ArrayList<Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
 		list.sort((a, b) -> b.getValue() - a.getValue());
 		Map<String, Integer> sorted = new LinkedHashMap<>();

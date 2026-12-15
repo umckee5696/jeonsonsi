@@ -2,6 +2,10 @@ import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.*;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 
@@ -37,33 +41,46 @@ final class SpiritEffect {
     record Light(Point shop,double start) {}
     private List<Light> lights=List.of();
     private record Pane(Rectangle bounds,Light light){}
-    private final java.util.List<Pane> windows=new java.util.ArrayList<>();
+    private final List<Pane> windows = new ArrayList<>();
 
     void scheduleWindows(List<Rectangle> panes){
         windows.clear();
         // 불이 켜지는 시각은 경로순, 빛을 겹쳐 그리는 순서는 정지 화면의 창문 순서다.
-        List<Point> centers=panes.stream().map(w->new Point(w.x+w.width/2,w.y+w.height/2)).toList();
-        var byCenter=new java.util.HashMap<Point,Light>();
-        for(Light light:schedule(centers))byCenter.put(light.shop,light);
-        for(int i=0;i<panes.size();i++)windows.add(new Pane(panes.get(i),byCenter.get(centers.get(i))));
+        List<Point> centers = new ArrayList<>();
+        for (Rectangle pane : panes) {
+            centers.add(new Point(pane.x + pane.width / 2, pane.y + pane.height / 2));
+        }
+        Map<Point, Light> byCenter = new HashMap<>();
+        for (Light light : schedule(centers)) {
+            byCenter.put(light.shop, light);
+        }
+        for (int i = 0; i < panes.size(); i++) {
+            windows.add(new Pane(panes.get(i), byCenter.get(centers.get(i))));
+        }
     }
     private final SpiritStage stage;
     private final Color color;
+
+    private static Color lightColor(SpiritStage stage) {
+        switch (stage) {
+            case CANDLE: return new Color(255,146,65);
+            case LANTERN: return new Color(255,198,113);
+            case STAR: return new Color(153,222,255);
+            case MOON: return new Color(198,217,255);
+            case SUN:
+            case SUN_WAVE: return new Color(255,213,110);
+            case GALAXY: return new Color(183,164,255);
+            case GALAXY_GLOW: return new Color(114,221,255);
+            default: throw new IllegalArgumentException(stage.name());
+        }
+    }
 
     SpiritEffect(SpiritStage stage,List<Point> road) {
         this.stage=stage;
         band=(stage==SpiritStage.GALAXY || stage==SpiritStage.GALAXY_GLOW)
                 ?CompletableFuture.supplyAsync(()->NightSky.BAND):null;
         solar=stage==SpiritStage.SUN || stage==SpiritStage.SUN_WAVE;
-        color=switch(stage){
-            case CANDLE -> new Color(255,146,65);
-            case LANTERN -> new Color(255,198,113);
-            case STAR -> new Color(153,222,255);
-            case MOON -> new Color(198,217,255);
-            case SUN,SUN_WAVE -> new Color(255,213,110);
-            case GALAXY -> new Color(183,164,255);
-            case GALAXY_GLOW -> new Color(114,221,255);
-        };
+        color = lightColor(stage);
         SpiritImages.of(stage);
         double[] length=new double[road.size()];
         for(int i=1;i<road.size();i++)length[i]=length[i-1]+road.get(i-1).distance(road.get(i));
@@ -75,10 +92,11 @@ final class SpiritEffect {
             Point a=road.get(j-1),b=road.get(j);
             route[i]=new Point2D.Double(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u);
         }
-        skyField=switch(stage){
-            case GALAXY, GALAXY_GLOW -> new DeepSky(route[SAMPLES],stage==SpiritStage.GALAXY_GLOW);
-            default -> null;
-        };
+        if (stage == SpiritStage.GALAXY || stage == SpiritStage.GALAXY_GLOW) {
+            skyField = new DeepSky(route[SAMPLES], stage == SpiritStage.GALAXY_GLOW);
+        } else {
+            skyField = null;
+        }
         // 모든 정령이 같은 속도로 길을 밝힌다. 경로에서 멀수록 어둠을 더 남긴다.
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             double nearest=Double.POSITIVE_INFINITY;
@@ -94,11 +112,12 @@ final class SpiritEffect {
 
     // 정령과 같은 경로에 각 가게를 투영한다. 같은 위치에서는 가까운 가게부터 켠다.
     List<Light> schedule(List<Point> shops){
-        var stops=new java.util.ArrayList<Stop>();
+        List<Stop> stops = new ArrayList<>();
         for(Point shop:shops){
             double best=Double.POSITIVE_INFINITY,position=0;
             for(int i=0;i<SAMPLES;i++){
-                var a=route[i];var b=route[i+1];
+                Point2D.Double a = route[i];
+                Point2D.Double b = route[i + 1];
                 double dx=b.x-a.x,dy=b.y-a.y;
                 double f=unit(((shop.x-a.x)*dx+(shop.y-a.y)*dy)/Math.max(.001,dx*dx+dy*dy));
                 double d=shop.distanceSq(a.x+f*dx,a.y+f*dy);
@@ -106,8 +125,12 @@ final class SpiritEffect {
             }
             stops.add(new Stop(shop,position,best));
         }
-        stops.sort(java.util.Comparator.comparingDouble(Stop::position).thenComparingDouble(Stop::distance));
-        var ordered=new java.util.ArrayList<Light>();
+        stops.sort((a, b) -> {
+            int order = Double.compare(a.position, b.position);
+            if (order != 0) return order;
+            return Double.compare(a.distance, b.distance);
+        });
+        List<Light> ordered = new ArrayList<>();
         double previous=0;
         for(Stop stop:stops){
             double start=Math.max(START+TRAVEL*stop.position,previous+.009);
@@ -148,7 +171,8 @@ final class SpiritEffect {
     private Point2D.Double at(double u){
         double f=unit(u)*SAMPLES;
         int i=Math.min(SAMPLES-1,(int)f);
-        var a=route[i];var b=route[i+1];
+        Point2D.Double a = route[i];
+        Point2D.Double b = route[i + 1];
         return new Point2D.Double(a.x+(b.x-a.x)*(f-i),a.y+(b.y-a.y)*(f-i));
     }
 
@@ -170,7 +194,7 @@ final class SpiritEffect {
         FinaleFrames(int width){
             this.width=width;
             height=(int)Math.round(width*1.6);
-            worker=new Thread(this::produce,"spirit-finale");
+            worker=new Thread(() -> produce(),"spirit-finale");
             worker.setDaemon(true);
             worker.start();
         }
@@ -310,7 +334,7 @@ final class SpiritEffect {
             for(int i=1;i<=samples;i++){
                 double v=u-i*.004;
                 if(v<0)break;
-                var q=at(v);
+                Point2D.Double q = at(v);
                 double a=1-i/(samples+1.);
                 double angle=v*23+t*8+k*2*Math.PI/strands;
                 double spread=10;
@@ -348,7 +372,7 @@ final class SpiritEffect {
         for(int i=0;i<24;i++){
             double f=unit((t-.12-i*.024)/.29);
             if(f<=0 || f>=1)continue;
-            var q=at(i/23.);
+            Point2D.Double q = at(i/23.);
             double x=q.x+Math.sin(i*13+f)*180*f,y=q.y-235*f;
             double r=12*Math.sin(Math.PI*f);
             NeighborhoodMapPanel.glow(g,x,y,4*r,color,.55f);
@@ -396,7 +420,7 @@ final class SpiritEffect {
             double v=(elapsed-duration*age)/TRAVEL;
             if(v<0)break;
             if(v>1)continue;
-            var p=at(v);
+            Point2D.Double p = at(v);
             double intensity=(1-smooth(age))*smooth(v/.045);
             double width=(noon?58:45)*(1-.47*age);
             NeighborhoodMapPanel.glow(g,p.x,p.y,width,amber,(float)(intensity*.16));
@@ -419,9 +443,9 @@ final class SpiritEffect {
         double[] x=new double[steps+1],y=new double[steps+1],nx=new double[steps+1],ny=new double[steps+1];
         for(int i=0;i<=steps;i++){
             double f=i/(double)steps,v=head-length*f;
-            var p=at(v);
-            var a=at(v-.024);
-            var b=at(v+.024);
+            Point2D.Double p = at(v);
+            Point2D.Double a = at(v-.024);
+            Point2D.Double b = at(v+.024);
             double d=Math.max(1,a.distance(b));
             nx[i]=(a.y-b.y)/d;
             ny[i]=(b.x-a.x)/d;
@@ -482,9 +506,9 @@ final class SpiritEffect {
         for(int i=1;i<=64;i++){
             double f=i/64.,v=u-.432*f;
             if(v<=0)break;
-            var q=at(v);
-            var before=at(v-.009);
-            var after=at(v+.009);
+            Point2D.Double q = at(v);
+            Point2D.Double before = at(v-.009);
+            Point2D.Double after = at(v+.009);
             double x=(before.x+2*q.x+after.x)/4,y=(before.y+2*q.y+after.y)/4;
             double alpha=strength*smooth(v/.035)*(1-smooth(f));
             double phase=v*23+t*8;
@@ -515,7 +539,7 @@ final class SpiritEffect {
             double x=head.x,y=head.y;
             for(int i=1;i<=36;i++){
                 double f=i/36., v=u-length*f;
-                var q=at(v);
+                Point2D.Double q = at(v);
                 double phase=v*23+t*8+k*Math.PI;
                 double width=58*Math.sin(f*2.25)*smooth(length/.18);
                 x=q.x+width*Math.cos(phase);
@@ -542,7 +566,7 @@ final class SpiritEffect {
             double position=(i+.28*Math.sin(i*2.4))/31;
             double age=(t-START-TRAVEL*position)/.145;
             if(age<=0 || age>=1)continue;
-            var point=at(position);
+            Point2D.Double point = at(position);
             double side=(i%2==0?1:-1)*(14+19*Math.sin(i*1.7));
             double x=point.x+side*smooth(age*2);
             double y=point.y-18*age;
@@ -643,7 +667,7 @@ final class SpiritEffect {
             double f=(t-light.start+.045)/.08;
             if(f<=0)break;
             if(f>=1)continue;
-            var a=at((light.start-.045-START)/TRAVEL);
+            Point2D.Double a = at((light.start-.045-START)/TRAVEL);
             Point b=light.shop;
             double x=a.x+(b.x-a.x)*f;
             double y=a.y+(b.y-a.y)*f-24*Math.sin(f*Math.PI);
@@ -693,7 +717,7 @@ final class SpiritEffect {
             this.wide=wide;
             stars=new Star[wide?1050:16];
             int rays=wide?64:stars.length;
-            var rng=new java.util.Random(562);
+            Random rng = new Random(562);
             cx=station.x; cy=station.y;
             far=wide?Math.hypot(Math.max(cx,1000-cx),Math.max(cy,1600-cy)):212;
             for(int i=0;i<stars.length;i++){
@@ -765,7 +789,7 @@ final class SpiritEffect {
         static final BufferedImage BAND=makeBand();
         static BufferedImage makeBand(){
             BufferedImage image=new BufferedImage(512,512,BufferedImage.TYPE_INT_ARGB_PRE);
-            var rng=new java.util.Random(1214);
+            Random rng = new Random(1214);
             for(int y=0;y<512;y++)for(int x=0;x<512;x++){
                 double r=Math.hypot(x-256,y-256)/250;
                 if(r>=1)continue;
