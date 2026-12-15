@@ -30,6 +30,7 @@ enum ShopFront {
 
     final String group;
     final int cell, first, second, top, w, h, chimney;
+    private final Paint glass;
 
     ShopFront(String group,int cell,int first,int second,int top,int w,int h) {
         this(group,cell,first,second,top,w,h,-1);
@@ -43,6 +44,9 @@ enum ShopFront {
         this.w=w;
         this.h=h;
         this.chimney=chimney;
+        // 처마 아래로 비치는 저녁 하늘. 방문한 가게의 금빛과 구분한다.
+        glass=new LinearGradientPaint(0,top,0,top+h,new float[]{0,.55f,1},
+                new Color[]{new Color(55,85,123),new Color(138,176,205),new Color(82,99,146)});
     }
 
     // 같은 메뉴도 가게별로 외관을 달리하되 정렬이나 방문 기록에 따라 바뀌지 않는다.
@@ -80,11 +84,9 @@ enum ShopFront {
         front.translate(x-28,y-29);
         front.scale(56.0/side,52.0/side);
         front.drawImage(sheet,0,0,side,side,u,v,u+side,v+side,null);
-        if(on) {
-            front.setPaint(new GradientPaint(0,top,new Color(255,251,194),0,top+h,new Color(255,164,56)));
-            front.fillRoundRect(first,top,w,h,6,6);
-            front.fillRoundRect(second,top,w,h,6,6);
-        }
+        front.setPaint(on ? new GradientPaint(0,top,new Color(255,251,194),0,top+h,new Color(255,164,56)) : glass);
+        front.fillRoundRect(first,top,w,h,6,6);
+        front.fillRoundRect(second,top,w,h,6,6);
         front.dispose();
     }
 }

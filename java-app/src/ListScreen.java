@@ -41,7 +41,7 @@ public class ListScreen extends JPanel {
 		this.app = app;
 		this.state = state;
 		this.list = state.getList();
-		this.avatar = new SpiritAvatar(state, 44);
+		this.avatar = SpiritAvatar.home(state);
 
 		setLayout(new BorderLayout());
 		setBackground(Style.BG);
@@ -64,9 +64,10 @@ public class ListScreen extends JPanel {
 			}
 		};
 
-		JPanel top = new JPanel(new BorderLayout());
+		JPanel top = new JPanel(new BorderLayout(8, 0));
 		top.setOpaque(false);
 		top.setAlignmentX(LEFT_ALIGNMENT);
+		Box intro = Box.createVerticalBox();
 		JButton where = new MotionButton();
 		where.setContentAreaFilled(false);
 		where.setBorder(BorderFactory.createEmptyBorder());
@@ -84,19 +85,28 @@ public class ListScreen extends JPanel {
 		school.add(Box.createHorizontalStrut(5));
 		school.add(new Chevron(Chevron.Dir.DOWN, Style.INK));
 		where.add(school);
-		where.setPreferredSize(where.getLayout().preferredLayoutSize(where));
-		top.add(where, BorderLayout.WEST);
+		Dimension schoolSize = where.getLayout().preferredLayoutSize(where);
+		schoolSize.height = Math.max(44, schoolSize.height);
+		where.setPreferredSize(schoolSize);
+		where.setMaximumSize(schoolSize);
+		where.setAlignmentX(LEFT_ALIGNMENT);
+		intro.add(where);
+		intro.add(Box.createVerticalStrut(14));
+		intro.add(Style.wrap("학교 주변 식당,<br>아쉬운 점부터 확인해요", 22, true, Style.INK));
+		top.add(intro, BorderLayout.CENTER);
 		// 프로필 자리: 내 정령. 누르면 정령과 내 기록을 본다
 		avatar.enableHover();
 		avatar.setToolTipText("내 정령과 기록 (로그인하지 않았으면 로그인 안내)");
 		avatar.addMouseListener(new MouseAdapter() {
 			@Override public void mouseClicked(MouseEvent e) { app.openSpirit(); }
 		});
-		top.add(avatar, BorderLayout.EAST);
+		// 학교와 제목 옆의 여백을 함께 써서 정령이 커져도 검색창은 밀리지 않는다.
+		Box profile = Box.createVerticalBox();
+		profile.add(avatar);
+		profile.add(Box.createVerticalGlue());
+		top.add(profile, BorderLayout.EAST);
 		top.setMaximumSize(new Dimension(Integer.MAX_VALUE, top.getPreferredSize().height));
 		head.add(top);
-		head.add(Box.createVerticalStrut(14));
-		head.add(Style.wrap("학교 주변 식당,<br>아쉬운 점부터 확인해요", 22, true, Style.INK));
 		head.add(Box.createVerticalStrut(12));
 
 		// 둥근 검색창: 엔터로 검색한다

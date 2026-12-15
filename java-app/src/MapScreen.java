@@ -1,6 +1,9 @@
 import java.awt.*;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
 
 class MapScreen extends JPanel {
     static final Color NIGHT_TOP = new Color(11, 18, 29);
@@ -11,6 +14,7 @@ class MapScreen extends JPanel {
     private final AppState state;
     private final NeighborhoodMapPanel map;
     private SpiritStage lastStage;
+    private final JToggleButton motion;
     private MapMilestone selectedMark, hoveredMark;
     private JButton hoveredIcon;
     private final JPanel guide;
@@ -36,10 +40,15 @@ class MapScreen extends JPanel {
     };
 
     MapScreen(AppFrame app, AppState state) {
+        this(app,state,AppPath.file("user-data","map-motion.txt").toPath());
+    }
+
+    MapScreen(AppFrame app, AppState state, Path setting) {
         super(new BorderLayout());
         this.app=app;
         this.state=state;
         map=new NeighborhoodMapPanel(state);
+        motion=motionSwitch(setting);
         hintTimer.setRepeats(false);
         setBackground(NIGHT_TOP);
         content.setOpaque(false);
@@ -69,6 +78,49 @@ class MapScreen extends JPanel {
         refresh();
     }
 
+    private JToggleButton motionSwitch(Path setting) {
+        JToggleButton toggle=new JToggleButton("모션"){
+            @Override protected void paintComponent(Graphics graphics){
+                Graphics2D g=(Graphics2D)graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setFont(Style.font(12,true));
+                g.setColor(isSelected() ? LIGHT : DIM);
+                FontMetrics fm=g.getFontMetrics();
+                int cy=getHeight()/2;
+                g.drawString(getText(),4,cy+(fm.getAscent()-fm.getDescent())/2);
+                g.setColor(isSelected() ? GOLD : new Color(76,93,113));
+                g.fillRoundRect(32,cy-9,32,18,18,18);
+                g.setColor(isSelected() ? NIGHT_TOP : LIGHT);
+                g.fillOval(isSelected()?48:34,cy-7,14,14);
+                if(isFocusOwner() || getModel().isRollover()){
+                    g.setColor(DIM);
+                    g.drawRoundRect(30,cy-11,36,22,22,22);
+                }
+                g.dispose();
+            }
+        };
+        toggle.setPreferredSize(new Dimension(68,40));
+        toggle.setOpaque(false);
+        toggle.setContentAreaFilled(false);
+        toggle.setBorderPainted(false);
+        toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        toggle.getAccessibleContext().setAccessibleName("지도 정령 모션 자동 재생");
+        toggle.setSelected(true);
+        try {
+            if(Files.exists(setting))toggle.setSelected(!Files.readString(setting).trim().equals("off"));
+        } catch(IOException ignored){ /* 읽을 수 없으면 기본값 유지 */ }
+        toggle.addActionListener(e->{
+            if(!toggle.isSelected())map.finishAnim();
+            try {
+                Files.createDirectories(setting.getParent());
+                Files.writeString(setting,toggle.isSelected()?"on":"off");
+            } catch(IOException ex){
+                app.showToast("모션 설정을 이번 실행에만 적용했어요");
+            }
+        });
+        return toggle;
+    }
+
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout());
         head.setOpaque(false);
@@ -87,7 +139,7 @@ class MapScreen extends JPanel {
             guide.setVisible(true);
             guide.requestFocusInWindow();
         });
-        JPanel actions=new JPanel(new GridLayout(1,2));
+        JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,0,0));
         actions.setOpaque(false);
         JButton replay=icon("모션 다시보기",()->{
             if(map.isAnimating())return;
@@ -96,6 +148,7 @@ class MapScreen extends JPanel {
                     focus==null?null:()->map.select(focus));
         });
         map.addPropertyChangeListener("revealing",e->replay.setEnabled(!map.isAnimating()));
+        actions.add(motion);
         actions.add(replay);
         actions.add(info);
         bar.add(actions,BorderLayout.EAST);
@@ -124,7 +177,7 @@ class MapScreen extends JPanel {
             for(MapMilestone m:MapMilestone.values()){
                 int n=m.getNeed();
                 if(n>state.getList().size())continue;
-                if(m!=MapMilestone.FESTIVAL && MapMilestone.stage(n)==MapMilestone.stage(n-1))continue;
+                if(!MapMilestone.STAGES.contains(n))continue;
                 add(new Mark(m));
             }
         }
@@ -206,10 +259,10 @@ class MapScreen extends JPanel {
         int n=state.progress().getLitCount();
         MapMilestone preview=hoveredMark!=null?hoveredMark:selectedMark;
         MapMilestone m=preview!=null?preview:MapMilestone.nextFor(n);
-        String change=m==MapMilestone.PLAZA?"광장과 골목 조명이 생겨요":m==null?"":m.getText();
-        String line=m==null?"등굣길 야경을 완성했어요":(m.getNeed()-n)+"곳 더 밝히면 "+change;
+        String change=m==null?"":m.getText();
+        String line=m==null?"6단계 · 대학가 빛 축제로 야경을 완성했어요":(m.getNeed()-n)+"곳 더 밝히면 "+change;
         if(preview!=null){
-            String label=m==MapMilestone.FESTIVAL?"야경 완성":"지도 "+MapMilestone.stage(m.getNeed())+"단계";
+            String label="지도 "+MapMilestone.stage(m.getNeed())+"단계";
             line=m.getNeed()+"곳 · "+label+"  "+change;
         }
         nextLine.setText(line);
@@ -243,7 +296,7 @@ class MapScreen extends JPanel {
         panel.add(top,BorderLayout.NORTH);
         JPanel rows=new JPanel(new GridLayout(4,1));
         rows.setOpaque(false);
-        String[][] items={{"가게 정보","가게를 누른 뒤 상세 보기"},{"확대·이동","휠로 확대·축소, 드래그로 이동"},
+        String[][] items={{"가게 정보","건물을 눌러 가게 목록 보기"},{"확대·이동","휠로 확대·축소, 드래그로 이동"},
                           {"성장 단계","진행선 숫자에 올리거나 눌러 보기"},{"불 켜기","같은 가게 방문 1회 또는 배달 2회"}};
         for(String[] item:items){
             JPanel row=new JPanel(new BorderLayout());
@@ -257,7 +310,11 @@ class MapScreen extends JPanel {
         panel.add(rows);
         JLabel note=Style.text(state.isRealData()?"실제 위치를 바탕으로 그린 약도예요.":"가상 식당을 표시한 시연용 약도예요.",11,false,DIM);
         note.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,new Color(62,79,101)),new EmptyBorder(10,0,0,0)));
-        panel.add(note,BorderLayout.SOUTH);
+        JPanel notes=new JPanel(new BorderLayout(0,3));
+        notes.setOpaque(false);
+        notes.add(note,BorderLayout.NORTH);
+        notes.add(Style.text("© OpenStreetMap contributors · OpenFreeMap",10,false,DIM),BorderLayout.SOUTH);
+        panel.add(notes,BorderLayout.SOUTH);
         GridBagConstraints c=new GridBagConstraints();
         c.weightx=1;
         c.fill=GridBagConstraints.HORIZONTAL;
@@ -475,14 +532,28 @@ class MapScreen extends JPanel {
 
 	void enter(Restaurant focus) {
 		if (focus == null) {
-			reveal(state.progress().getStage(), null);
+			autoReveal(state.progress().getStage(), null);
 			return;
 		}
 		resetHint();
 		lastStage = state.progress().getStage();
 		map.cancelReveal();
 		map.fitAll();
-		map.select(focus);
+		map.focus(focus);
+	}
+
+	// 자동 연출을 꺼도 점등 결과, 가게 선택과 경험치 안내는 그대로 실행한다.
+	private void autoReveal(SpiritStage stage, Runnable end) {
+		if (motion.isSelected()) {
+			reveal(stage,end);
+			return;
+		}
+		lastStage=stage;
+		resetHint();
+		map.cancelReveal();
+		map.select(null);
+		map.fitAll();
+		if (end!=null) end.run();
 	}
 
 	private void reveal(SpiritStage stage, Runnable end) {
@@ -501,7 +572,7 @@ class MapScreen extends JPanel {
 
 	// 새로 불이 켜진 가게의 연출. 끝나면 정령 단계·지도 변화를 짧게 알려 준다
 	void playLighting(Restaurant shop, ProgressService.Change change) {
-		reveal(change.stageAfter, () -> {
+		autoReveal(change.stageAfter, () -> {
 			map.select(shop);
 			app.showGain(change.xpAfter - ProgressService.XP_PER_REVIEW,
 					shop.getName() + "에 불이 켜졌어요" + (change.milestone == null ? "" : "\n" + change.milestone.getText()));

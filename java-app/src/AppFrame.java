@@ -34,8 +34,6 @@ public class AppFrame extends JFrame {
 	private SpiritScreen spiritScreen;
 	private VoicesScreen voicesScreen;
 
-	private Sound saveSound = new Sound("save.wav");   // 리뷰를 저장했을 때
-	private Sound doneSound = new Sound("done.wav");   // 자료를 다 읽었을 때
 
 	AppFrame() {
 		super(TITLE);
@@ -109,7 +107,6 @@ public class AppFrame extends JFrame {
 		cards.add(voicesScreen, "voices");
 		state.addListener(() -> statusBar.setNote(state.isDemo() ? "시연 모드" : null));
 		showScreen(state.getUser() == null ? "login" : needsSchool() ? "school" : "list");
-		doneSound.play();
 	}
 
 	void showLoadError(String message) {
@@ -276,7 +273,6 @@ public class AppFrame extends JFrame {
 		editor = null;
 		navBar.demo.setVisible(true);
 		if (change == null) return;
-		saveSound.play();
 		if (change.newlyLit) {
 			// 새로 불이 켜지면 지도로 가서 정령이 직접 불을 켜는 장면을 보여 준다
 			showScreen("map");
@@ -323,10 +319,6 @@ public class AppFrame extends JFrame {
 			growth.play(SpiritStage.of(from), progress.getStage(), this::stopGain);
 		});
 		gainTimer.start();
-	}
-
-	void playSave() {
-		saveSound.play();
 	}
 
 	void showToast(String text) {

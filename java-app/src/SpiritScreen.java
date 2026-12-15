@@ -246,27 +246,36 @@ class SpiritScreen extends JPanel {
 		SwingUtilities.invokeLater(() -> ((JViewport) box.getParent()).setViewPosition(new Point(0, 0)));
 	}
 
-	// 정령 그림과 여백을 빼고 실제 배정된 폭에 맞춘다. 창을 키우면 원래 크기까지 복원한다.
-	static JLabel stageHeading(SpiritStage stage) {
-		String name = "Lv." + (stage.ordinal()+1) + " " + stage.getTitle() + " 정령";
-		JLabel label = new JLabel(name, SwingConstants.RIGHT) {
+	// 레벨은 왼쪽에, 이름은 XP와 같은 오른쪽 끝에 고정한다.
+	static JPanel stageHeading(SpiritStage stage) {
+		JLabel level = Style.text("Lv." + (stage.ordinal()+1), 21, true, Color.WHITE);
+		JLabel name = Style.text(stage.getTitle() + " 정령", 21, true, Color.WHITE);
+		int gap = 5;
+		JPanel heading = new JPanel(new BorderLayout()) {
 			@Override public void setBounds(int x, int y, int width, int height) {
 				if (width > 0 && width != getWidth()) {
+					// 좁은 창에서도 두 글자 영역 사이에 최소 간격을 남긴다.
 					int size = 21;
-					while (size > 14 && getFontMetrics(Style.font(size,true)).stringWidth(name) > width)
+					while (size > 14) {
+						FontMetrics fm = getFontMetrics(Style.font(size,true));
+						if (fm.stringWidth(level.getText()) + gap + fm.stringWidth(name.getText()) <= width) break;
 						size--;
-					if (getFont().getSize() != size) setFont(Style.font(size,true));
+					}
+					Font font = Style.font(size,true);
+					level.setFont(font);
+					name.setFont(font);
 				}
 				super.setBounds(x,y,width,height);
 			}
 		};
-		label.setFont(Style.font(21,true));
-		label.setForeground(Color.WHITE);
-		label.setAlignmentX(LEFT_ALIGNMENT);
-		int height = label.getPreferredSize().height;
-		label.setMinimumSize(new Dimension(0,height));
-		label.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));
-		return label;
+		heading.setOpaque(false);
+		heading.setAlignmentX(LEFT_ALIGNMENT);
+		heading.add(level, BorderLayout.WEST);
+		heading.add(name, BorderLayout.EAST);
+		int height = heading.getPreferredSize().height;
+		heading.setMinimumSize(new Dimension(0,height));
+		heading.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));
+		return heading;
 	}
 
 	private void render() {
@@ -362,7 +371,7 @@ class SpiritScreen extends JPanel {
 		JPanel help = column();
 		help.add(infoLine("정령 성장", "후기 1건당 +" + ProgressService.XP_PER_REVIEW + " XP"));
 		help.add(infoLine("가게 점등", "같은 가게 방문 후기 1건 또는 배달 후기 " + ProgressService.DELIVERY_TO_LIGHT + "건"));
-		help.add(infoLine("거리 변화", "5곳 · 15곳 · 25곳 · 40곳 점등 시"));
+		help.add(infoLine("거리 변화", "5 · 15 · 25 · 40 · 80곳에서 단계 상승"));
 		addHelp(content, help);
 		content.add(Style.divider());
 		content.add(Box.createVerticalStrut(18));

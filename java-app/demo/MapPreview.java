@@ -6,8 +6,7 @@ import java.util.Random;
 import javax.swing.*;
 
 public class MapPreview {
-    private final int[] counts = {0, MapMilestone.STREET_LIGHTS.getNeed(), MapMilestone.TREES.getNeed(),
-        MapMilestone.LANTERNS.getNeed(), MapMilestone.PLAZA.getNeed()};
+    private static final java.util.List<Integer> counts = MapMilestone.STAGES;
     private final AppState state;
     private final ArrayList<Restaurant> order;
     private final NeighborhoodMapPanel map;
@@ -26,11 +25,11 @@ public class MapPreview {
 
     void move(int step) {
         map.finishAnim();
-        index = Math.floorMod(index + step, counts.length);
+        index = Math.floorMod(index + step, counts.size());
         var lit = state.progress().getLitShops();
         lit.clear();
-        for (var r : order.subList(0, counts[index])) lit.add(r.getId());
-        stage.setText((index+1) + " / 5단계");
+        for (var r : order.subList(0, counts.get(index))) lit.add(r.getId());
+        stage.setText((index+1) + " / " + counts.size() + "단계");
         count.setText("점등 " + lit.size() + " / " + order.size() + "곳");
         map.repaint();
     }
@@ -85,7 +84,7 @@ public class MapPreview {
         SwingUtilities.invokeAndWait(() -> {
             var preview = new MapPreview(list, layout);
             if (GraphicsEnvironment.isHeadless()) {
-                for(int i=0;i<5;i++){
+                for(int i=0;i<counts.size();i++){
                     var before = java.util.Set.copyOf(preview.state.progress().getLitShops());
                     for(SpiritStage spirit : SpiritStage.values()){
                         preview.map.revealCity(spirit,null);
@@ -95,15 +94,15 @@ public class MapPreview {
                     }
                     preview.move(1);
                 }
-                System.out.println("지도 5단계 × 정령 8단계 점등 상태 유지 통과");
-                for (int step : new int[]{1,-1}) for(int i=0;i<5;i++){
+                System.out.println("지도 "+counts.size()+"단계 × 정령 8단계 점등 상태 유지 통과");
+                for (int step : new int[]{1,-1}) for(int i=0;i<counts.size();i++){
                     preview.move(step);
                     int n = preview.state.progress().getLitCount();
                     if (MapMilestone.stage(n)!=preview.index+1) throw new AssertionError();
                     System.out.println(preview.stage.getText()+" "+n);
                 }
             } else {
-                if(args.length>0 && args[0].equals("--full")) preview.move(4);
+                if(args.length>0 && args[0].equals("--full")) preview.move(-1);
                 preview.showWindow(args.length>1 ? SpiritStage.valueOf(args[1]) : SpiritStage.CANDLE);
             }
         });

@@ -50,15 +50,21 @@ final class DemoControls extends JPanel {
 		up.setEnabled(p.getStage().next()!=null);
 		gain.add(up);
 		title("지도  ·  불 켜진 가게 " + p.getLitCount() + "곳");
-		JPanel maps = grid(5);
-		int[] counts = {0, 5, 15, 25, 40};
-		for (int i=0; i<counts.length; i++) {
-			int count = counts[i];
+		JPanel maps = grid(MapMilestone.STAGES.size());
+		for (int i=0; i<MapMilestone.STAGES.size(); i++) {
+			int count = MapMilestone.STAGES.get(i);
 			maps.add(button((i+1)+"단계", MapMilestone.stage(p.getLitCount())==i+1, () -> showMap(count)));
 		}
 		JPanel actions = grid(2);
 		actions.add(button("전체 점등", false, () -> showMap(state.getList().size())));
 		actions.add(button("모션 다시보기", false, () -> app.previewEffect(state.progress().getStage())));
+		if ("map".equals(app.getScreenName())) {
+			NeighborhoodMapPanel map = app.getMapScreen().getMap();
+			JPanel seasons = grid(5);
+			seasons.add(button("자동", map.previewSeason()==null, () -> map.previewSeason(null)));
+			for (MapSeason season : MapSeason.values())
+				seasons.add(button(season.label, map.previewSeason()==season, () -> map.previewSeason(season)));
+		}
 		if (state.isDemo() && "detail".equals(app.getScreenName())) {
 			Restaurant shop = app.getDetailScreen().getCurrent();
 			if (shop != null && state.getMine().stream().anyMatch(e -> shop.getId().equals(e.getShopId())))

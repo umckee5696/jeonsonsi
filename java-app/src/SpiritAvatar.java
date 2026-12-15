@@ -10,8 +10,8 @@ class SpiritAvatar extends JComponent {
 	void floatOnSky() { floating = true; }
 	private final SpiritStage displayed;
 
-	SpiritAvatar(AppState state, int size) {
-		this(state, size, null);
+	static SpiritAvatar home(AppState state) {
+		return new SpiritAvatar(state, 72, null);
 	}
 
 	SpiritAvatar(AppState state, int size, SpiritStage displayed) {
@@ -46,7 +46,16 @@ class SpiritAvatar extends JComponent {
 		g2.setPaint(new GradientPaint(0, 0, new Color(52, 50, 96), 0, s, new Color(30, 34, 66)));
 		g2.fillOval(0, 0, s - 1, s - 1);
 		g2.setClip(new java.awt.geom.Ellipse2D.Float(0, 0, s, s));
-		SpiritMotion.draw(g2, displayed == null ? state.progress().getStage() : displayed, 0, s, 0.8);
+		// 홈은 현재 단계의 정령과 궤도까지 중심을 기준으로 함께 확대한다.
+		if (displayed == null) {
+			Graphics2D spirit = (Graphics2D) g2.create();
+			int extra = Math.round(s * .06f);
+			spirit.translate(-extra, -extra);
+			SpiritMotion.draw(spirit, state.progress().getStage(), 0, s + 2 * extra, .8);
+			spirit.dispose();
+		} else {
+			SpiritMotion.draw(g2, displayed, 0, s, .8);
+		}
 		if (hover != null && hover.value() > 0) {
 			float light = Math.min(1f, hover.value());
 			float press = Math.max(0f, hover.value() - 1f);

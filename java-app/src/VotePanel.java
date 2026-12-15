@@ -59,7 +59,6 @@ class VotePanel extends JPanel {
 	private void choose(int i) {
 		try {
 			if (!state.chooseVote(shopId, item, i)) return;
-			app.playSave();
 		} catch (java.io.IOException e) {
 			app.showToast("투표를 저장하지 못했어요. 다시 눌러 주세요");
 		} catch (IllegalStateException e) {

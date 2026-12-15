@@ -31,13 +31,23 @@ public class RuleTest {
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			for (SpiritStage stage : SpiritStage.values()) {
 				var heading = SpiritScreen.stageHeading(stage);
+				var level = (javax.swing.JLabel)heading.getComponent(0);
+				var name = (javax.swing.JLabel)heading.getComponent(1);
+				boolean aligned = level.getText().equals("Lv." + (stage.ordinal()+1))
+						&& name.getText().equals(stage.getTitle()+" 정령");
 				boolean fits = true;
 				// 창 너비 360, 353, 340px에서 정령 그림과 여백을 제외한 제목 폭, 이후 다시 확대
 				for (int width : new int[]{184,177,164,260}) {
 					heading.setSize(width,heading.getPreferredSize().height);
-					fits &= heading.getPreferredSize().width <= width;
+					heading.doLayout();
+					aligned &= level.getX()==0 && name.getX()+name.getWidth()==width;
+					fits &= level.getWidth()+5 <= name.getX()
+							&& level.getWidth() >= level.getPreferredSize().width
+							&& name.getWidth() >= name.getPreferredSize().width;
 				}
-				check(stage.getTitle()+" 이름 전체 표시 및 크기 복원",fits && heading.getFont().getSize()==21);
+				check(stage.getTitle()+" 레벨 왼쪽 및 이름 오른쪽 정렬",aligned);
+				check(stage.getTitle()+" 이름 전체 표시 및 크기 복원",fits
+						&& level.getFont().getSize()==21 && name.getFont().getSize()==21);
 			}
 			var panel = new javax.swing.JPanel();
 			ReviewTopics.addTo(panel, Map.of("맛",1,"가격",1), (k,n)->new javax.swing.JLabel(k));

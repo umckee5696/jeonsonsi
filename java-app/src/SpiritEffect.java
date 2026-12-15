@@ -2,22 +2,33 @@ import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.*;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 
 // 지도 위에 올리는 어둠과 빛의 막. 방문 기록이나 지도 단계에는 접근하지 않는다.
 final class SpiritEffect {
     private static final int W=250,H=400, SAMPLES=100;
-    private final BufferedImage veil=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB);
+    // 반투명 막을 확대할 때 매번 색상에 알파를 곱하지 않도록 미리 계산한다.
+    private static final int[] SHADES=new int[256];
+    static {
+        for(int a=0;a<256;a++)SHADES[a]=(a<<24)|(((3*a+127)/255)<<16)
+                |(((6*a+127)/255)<<8)|((14*a+127)/255);
+    }
+    private final BufferedImage veil=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB_PRE);
     private final int[] pixels=((DataBufferInt)veil.getRaster().getDataBuffer()).getData();
     private final float[] pathLight=new float[W*H];
     private final boolean solar;
     private WalkScene noonScene;
     private int visibleCount;
+    private boolean festival;
+
+    void enableFestival(){ festival=true; }
 
     void reflectOn(WalkScene scene,int count){
         noonScene=scene;
         visibleCount=count;
     }
-    private final BufferedImage band;
+    private final CompletableFuture<BufferedImage> band;
     private final DeepSky skyField;
     private final float[] arrival=new float[W*H];
     private final Point2D.Double[] route=new Point2D.Double[SAMPLES+1];
@@ -25,12 +36,24 @@ final class SpiritEffect {
     private record Stop(Point shop,double position,double distance) {}
     record Light(Point shop,double start) {}
     private List<Light> lights=List.of();
+    private record Pane(Rectangle bounds,Light light){}
+    private final java.util.List<Pane> windows=new java.util.ArrayList<>();
+
+    void scheduleWindows(List<Rectangle> panes){
+        windows.clear();
+        // 불이 켜지는 시각은 경로순, 빛을 겹쳐 그리는 순서는 정지 화면의 창문 순서다.
+        List<Point> centers=panes.stream().map(w->new Point(w.x+w.width/2,w.y+w.height/2)).toList();
+        var byCenter=new java.util.HashMap<Point,Light>();
+        for(Light light:schedule(centers))byCenter.put(light.shop,light);
+        for(int i=0;i<panes.size();i++)windows.add(new Pane(panes.get(i),byCenter.get(centers.get(i))));
+    }
     private final SpiritStage stage;
     private final Color color;
 
     SpiritEffect(SpiritStage stage,List<Point> road) {
         this.stage=stage;
-        band=(stage==SpiritStage.GALAXY || stage==SpiritStage.GALAXY_GLOW)?NightSky.BAND:null;
+        band=(stage==SpiritStage.GALAXY || stage==SpiritStage.GALAXY_GLOW)
+                ?CompletableFuture.supplyAsync(()->NightSky.BAND):null;
         solar=stage==SpiritStage.SUN || stage==SpiritStage.SUN_WAVE;
         color=switch(stage){
             case CANDLE -> new Color(255,146,65);
@@ -104,13 +127,13 @@ final class SpiritEffect {
     }
 
     private void lightShops(Graphics2D g,double t){
-        for(Light light:lights){
-            double age=t-light.start;
-            if(age<=0)break;
-            Point p=light.shop;
+        for(Pane pane:windows){
+            double age=t-pane.light.start;
+            if(age<=0)continue;
+            Point p=pane.light.shop;
             float rise=(float)smooth(age/.035);
             float pulse=rise*(float)(1-smooth((age-.035)/.085));
-            WalkScene.shopLamp(g,p,true,rise,pulse);
+            ShopBlock.light(g,pane.bounds,rise,pulse);
             if(stage==SpiritStage.SUN_WAVE && age<.085){
                 double f=smooth(age/.085);
                 double shine=Math.sin(Math.PI*f);
@@ -129,12 +152,121 @@ final class SpiritEffect {
         return new Point2D.Double(a.x+(b.x-a.x)*(f-i),a.y+(b.y-a.y)*(f-i));
     }
 
+    private static final int FRAMES=68;
+    private FinaleFrames frames;
+
+    // 마지막 1.12초의 별빛과 햇살은 작업 스레드가 준비한다. 화면에 쓰던 이미지는
+    // 다음 장을 선택한 뒤에만 돌려줘서 그리는 도중에 덮어쓰지 않는다.
+    private final class FinaleFrames {
+        private static final int CAPACITY=10;
+        private record Frame(int index,BufferedImage image){}
+        private final ArrayBlockingQueue<BufferedImage> free=new ArrayBlockingQueue<>(CAPACITY);
+        private final ArrayBlockingQueue<Frame> ready=new ArrayBlockingQueue<>(CAPACITY);
+        private final int width,height;
+        private final Thread worker;
+        private volatile int requested;
+        private Frame shown;
+
+        FinaleFrames(int width){
+            this.width=width;
+            height=(int)Math.round(width*1.6);
+            worker=new Thread(this::produce,"spirit-finale");
+            worker.setDaemon(true);
+            worker.start();
+        }
+
+        private void produce(){
+            try{
+                int allocated=0;
+                for(int i=1;i<=FRAMES && !Thread.currentThread().isInterrupted();i++){
+                    BufferedImage image;
+                    if(allocated<CAPACITY){
+                        image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB_PRE);
+                        allocated++;
+                    }else image=free.take();
+                    i=Math.max(i,requested);
+                    Graphics2D g=image.createGraphics();
+                    g.setComposite(AlphaComposite.Clear);
+                    g.fillRect(0,0,width,height);
+                    g.setComposite(AlphaComposite.SrcOver);
+                    g.scale(width/1000.,height/1600.);
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                    double elapsed=.32*i/FRAMES;
+                    if(solar){
+                        g.setComposite(AlphaComposite.SrcOver.derive((float)spiritOpacity(START+TRAVEL+elapsed)));
+                        sunrise(g,elapsed,route[SAMPLES]);
+                    }else skyField.render(g,elapsed);
+                    g.dispose();
+                    ready.add(new Frame(i,image));
+                }
+            }catch(InterruptedException cancelled){
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        BufferedImage at(int index){
+            requested=index;
+            Frame next;
+            while((next=ready.peek())!=null && next.index<=index){
+                if(shown!=null)free.add(shown.image);
+                shown=ready.remove();
+            }
+            return shown==null?null:shown.image;
+        }
+    }
+
     void prepareFinale(double scale){
-        if(stage==SpiritStage.GALAXY_GLOW)skyField.prepare(scale);
+        if(!solar && stage!=SpiritStage.GALAXY_GLOW)return;
+        int width=Math.max(300,Math.min(750,(int)Math.round(1000*scale)));
+        if(frames!=null && frames.width==width)return;
+        stopFinale();
+        frames=new FinaleFrames(width);
     }
 
     void stopFinale(){
-        if(stage==SpiritStage.GALAXY_GLOW)skyField.stopped=true;
+        if(frames!=null)frames.worker.interrupt();
+        frames=null;
+    }
+
+    private void paintFinale(Graphics2D target,double elapsed){
+        if(elapsed<=0 || elapsed>=.32)return;
+        if(frames==null){
+            if(solar)sunrise(target,elapsed,route[SAMPLES]);
+            else skyField.render(target,elapsed);
+            return;
+        }
+        // 화면 스레드에서 1,050개 별을 다시 그리거나 작업 스레드를 기다리지 않는다.
+        BufferedImage frame=frames.at(Math.max(1,(int)Math.round(elapsed*FRAMES/.32)));
+        if(frame==null)return;
+        Graphics2D layer=(Graphics2D)target.create();
+        layer.setComposite(AlphaComposite.SrcOver);
+        if(Math.abs(layer.getTransform().getScaleX()*1000-frame.getWidth())<1)
+            layer.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        layer.drawImage(frame,0,0,1000,1600,null);
+        layer.dispose();
+    }
+
+    // 정령이 지나간 길에 번지는 빛. 가게 표식보다 먼저 그려 점등 순서와 밝기를 유지한다.
+    private void festivalLight(Graphics2D g,double t){
+        double travel=(t-START)/TRAVEL;
+        for(int i=0;i<6;i++){
+            double u=travel-.04*i;
+            if(u<=0 || u>=1)continue;
+            Point2D.Double p=at(u);
+            double strength=smooth(u/.12)*smooth((1-u)/.14)*(1-i/6.);
+            NeighborhoodMapPanel.glow(g,p.x,p.y,103+9*i,new Color(255,173,96),.21f*(float)strength);
+        }
+        // 역에 도착하면 성북천 쪽으로 잔광이 부드럽게 퍼졌다가 가라앉는다.
+        double end=unit((t-START-TRAVEL)/.32);
+        if(end>0){
+            float pulse=(float)Math.pow(Math.sin(Math.PI*end),2);
+            NeighborhoodMapPanel.glow(g,MapStream.MARU_X,MapStream.MARU_Y,142+236*smooth(end),
+                    new Color(255,182,128),.32f*pulse);
+        }
+    }
+
+    private static double spiritOpacity(double t){
+        return smooth(t/.13)*(1-smooth((t-.76)/.21));
     }
 
     void paint(Graphics2D target,double t){
@@ -146,20 +278,21 @@ final class SpiritEffect {
                 double age=t-arrival[i];
                 double exposed=pathLight[i]*smooth(age/.075);
                 int shade=(int)(249*dusk*(1-exposed));
-                pixels[i]=(shade<<24)|0x03060e;
+                pixels[i]=SHADES[shade];
             }
             g.drawImage(veil,0,0,1000,1600,null);
             if(stage==SpiritStage.GALAXY) nightStars(g,t);
         }
         if(!solar)sendLight(g,t);
-        if(skyField!=null)skyField.paint(g,t-START-TRAVEL);
+        if(skyField!=null)paintFinale(g,t-START-TRAVEL);
         if(stage==SpiritStage.SUN_WAVE && noonScene!=null){
             double alpha=smooth(t/.13)*(1-smooth((t-START-TRAVEL-.11)/.16));
             if(alpha>0) noonScene.reflectSun(g,at((t-START)/TRAVEL),t*3.5,visibleCount,alpha);
         }
+        if(festival) festivalLight(g,t);
         lightShops(g,t);
         if(stage==SpiritStage.GALAXY_GLOW) constellations(g,t,false);
-        double fade=smooth(t/.13)*(1-smooth((t-.76)/.21));
+        double fade=spiritOpacity(t);
         double u=unit((t-START)/TRAVEL);
         Point2D.Double p=at(u);
         g.setComposite(AlphaComposite.SrcOver.derive((float)fade));
@@ -196,7 +329,7 @@ final class SpiritEffect {
             fade=1-smooth((t-(luminous?.91:.85))/(luminous?.09:.14));
             g.setComposite(AlphaComposite.SrcOver.derive((float)(fade*smooth(t/.13))));
         }
-        if(solar) sunrise(g,t,p);
+        if(solar)paintFinale(g,t-START-TRAVEL);
 
         double size=158+17*Math.sin(t*13);
         double orbitFade=galaxy?smooth((t-START-TRAVEL)/.06):0;
@@ -456,9 +589,8 @@ final class SpiritEffect {
         }
     }
 
-    private void sunrise(Graphics2D g,double t,Point2D.Double p){
-        double elapsed=t-(START+TRAVEL);
-        if(elapsed<=0)return;
+    private void sunrise(Graphics2D g,double elapsed,Point2D.Double p){
+        if(elapsed<=0 || elapsed>=.275)return;
         double blue=smooth(elapsed/.105)*(1-smooth((elapsed-.13)/.145));
 
         Graphics2D sky=(Graphics2D)g.create();
@@ -556,54 +688,6 @@ final class SpiritEffect {
         private final double cx,cy,far;
         private static final Color[] TINTS={new Color(174,206,255),new Color(238,245,255),
                 new Color(199,186,255),new Color(255,225,174)};
-
-        private static final int FRAMES=68;
-        private volatile boolean stopped;
-        private volatile int current;
-        private java.util.concurrent.atomic.AtomicReferenceArray<BufferedImage> frames;
-
-        // 마지막 1.12초의 별빛만 별도 작업에서 준비한다. 16장까지만 앞서 그린다.
-        void prepare(double scale){
-            int width=Math.max(300,Math.min(750,(int)Math.round(1000*scale)));
-            int height=(int)Math.round(width*1.6);
-            frames=new java.util.concurrent.atomic.AtomicReferenceArray<>(FRAMES+1);
-            Thread worker=new Thread(()->{
-                for(int i=1;i<=FRAMES && !stopped;i++){
-                    while(i>current+16 && !stopped)
-                        java.util.concurrent.locks.LockSupport.parkNanos(4_000_000);
-                    if(stopped)return;
-                    if(i<current)continue;
-                    BufferedImage image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB_PRE);
-                    Graphics2D g=image.createGraphics();
-                    g.scale(width/1000.,height/1600.);
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                    render(g,.32*i/FRAMES);
-                    g.dispose();
-                    frames.set(i,image);
-                }
-            },"galaxy-sky");
-            worker.setDaemon(true);
-            worker.start();
-        }
-
-        void paint(Graphics2D target,double elapsed){
-            if(elapsed<=0 || elapsed>=.32)return;
-            if(frames!=null){
-                int index=Math.max(1,(int)Math.round(elapsed*FRAMES/.32));
-                for(int i=current;i<index;i++)frames.set(i,null);
-                current=index;
-                BufferedImage frame=frames.get(index);
-                if(frame!=null){
-                    Graphics2D layer=(Graphics2D)target.create();
-                    if(Math.abs(layer.getTransform().getScaleX()*1000-frame.getWidth())<1)
-                        layer.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                    layer.drawImage(frame,0,0,1000,1600,null);
-                    layer.dispose();
-                    return;
-                }
-            }
-            render(target,elapsed);
-        }
 
         DeepSky(Point2D.Double station,boolean wide){
             this.wide=wide;
@@ -730,7 +814,7 @@ final class SpiritEffect {
         disk.scale(radius/256,radius*.46/256);
         disk.rotate(turn);
         disk.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        disk.drawImage(band,-256,-256,null);
+        disk.drawImage(band.join(),-256,-256,null);
         disk.dispose();
         for(int i=0;i<(luminous?8:5);i++){
             double angle=turn+i*2.4;
