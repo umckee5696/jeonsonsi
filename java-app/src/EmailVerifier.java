@@ -30,7 +30,7 @@ class EmailVerifier {
 	private String lastMail;   // 시연용 메일함에 보여 줄 마지막 메일
 
 	EmailVerifier() {
-		this(Instant::now);
+		this(() -> Instant.now());
 	}
 
 	EmailVerifier(Supplier<Instant> clock) {

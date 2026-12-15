@@ -25,24 +25,40 @@ enum MapSeason {
     }
 
     static MapSeason of(Month month){
-        return switch(month){
-            case MARCH, APRIL, MAY -> SPRING;
-            case JUNE, JULY, AUGUST -> SUMMER;
-            case SEPTEMBER, OCTOBER, NOVEMBER -> AUTUMN;
-            case DECEMBER, JANUARY, FEBRUARY -> WINTER;
-        };
+        switch (month) {
+            case MARCH:
+            case APRIL:
+            case MAY: return SPRING;
+            case JUNE:
+            case JULY:
+            case AUGUST: return SUMMER;
+            case SEPTEMBER:
+            case OCTOBER:
+            case NOVEMBER: return AUTUMN;
+            default: return WINTER;
+        }
     }
 
     boolean hasSnow(){return this==WINTER && WinterTrees.available();}
 
     void decoration(Graphics2D g,MapObject item,int x,int y,int size){
         if(hasSnow()){
-            switch(item){
-                case FLOWERS, PLANTER, SHRUB -> { ornament(g,1,x,y,size); return; }
-                case BENCH, PARK -> { ornament(g,5,x,y,size); return; }
-                case GAZEBO -> { ornament(g,3,x,y,size); return; }
-                case FOUNTAIN -> { ornament(g,4,x,y,size); return; }
-                default -> {}
+            switch (item) {
+                case FLOWERS:
+                case PLANTER:
+                case SHRUB:
+                    ornament(g, 1, x, y, size);
+                    return;
+                case BENCH:
+                case PARK:
+                    ornament(g, 5, x, y, size);
+                    return;
+                case GAZEBO:
+                    ornament(g, 3, x, y, size);
+                    return;
+                case FOUNTAIN:
+                    ornament(g, 4, x, y, size);
+                    return;
             }
         }
         item.draw(g,x,y,size);
@@ -51,11 +67,9 @@ enum MapSeason {
     // 좁은 화단에는 작은 나무를 앞뒤로 겹치고 넓은 산책로에는 양옆으로 더 이어 그린다.
     void grove(Graphics2D g,MapObject main,int x,int y,int size){
         if(hasSnow()){
-            WinterTrees grove=switch(main){
-                case POPLAR -> WinterTrees.BRANCHES;
-                case TREE -> size>=60 ? WinterTrees.LIGHTS : WinterTrees.FIRS;
-                default -> WinterTrees.FIRS;
-            };
+            WinterTrees grove = WinterTrees.FIRS;
+            if (main == MapObject.POPLAR) grove = WinterTrees.BRANCHES;
+            else if (main == MapObject.TREE && size >= 60) grove = WinterTrees.LIGHTS;
             if(size>=60 && main==MapObject.SHADE_TREE)
                 WinterTrees.BRANCHES.draw(g,x-size/3,y+size/5,size*4/5);
             grove.draw(g,x,y+size/2,size);
@@ -112,12 +126,12 @@ enum MapSeason {
         }
         if(garden==null)return;
         if(gardenTiles[index]==null){
-            var tile=garden.getSubimage(index%3*512,index/3*512,512,512);
-            gardenTiles[index]=switch(index){
-                case 0,3 -> this==SPRING ? tile : tint(tile,Leaves.PINK,false);
-                case 1 -> this==SPRING ? tile : tint(tile,Leaves.PURPLE,true);
-                default -> tile;
-            };
+            BufferedImage tile = garden.getSubimage(index % 3 * 512, index / 3 * 512, 512, 512);
+            if (this != SPRING) {
+                if (index == 0 || index == 3) tile = tint(tile, Leaves.PINK, false);
+                else if (index == 1) tile = tint(tile, Leaves.PURPLE, true);
+            }
+            gardenTiles[index] = tile;
         }
         BufferedImage tile=gardenTiles[index];
         if(index==0){
@@ -143,15 +157,22 @@ enum MapSeason {
             if((pixel>>>24)==0)continue;
             int r=(pixel>>16)&255,g=(pixel>>8)&255,b=pixel&255;
             // 꽃잎과 잎사귀만 골라 나무줄기와 돌, 지붕은 원래 색으로 둔다.
-            int light=switch(leaves){
-                case GREEN -> g>b+5 && g>=r*.78 && i/w<h*.88 ? g : -1;
-                case PINK -> i/w<h*.65 && b>g+6 && r>g+17 ? Math.max(0,(r+2*g+b)/4-53) : -1;
-                case PURPLE -> i/w<h*.57 && b>g+7 && b>r+4 ? (r+2*g+b)/4 : -1;
-            };
+            int light = -1;
+            switch (leaves) {
+                case GREEN:
+                    if (g > b+5 && g >= r*.78 && i/w < h*.88) light = g;
+                    break;
+                case PINK:
+                    if (i/w < h*.65 && b > g+6 && r > g+17) light = Math.max(0, (r+2*g+b)/4-53);
+                    break;
+                case PURPLE:
+                    if (i/w < h*.57 && b > g+7 && b > r+4) light = (r+2*g+b)/4;
+                    break;
+            }
             if(light<0)continue;
             pixels[i]=(pixel&0xff000000)|colors[light];
         }
-        var result=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        BufferedImage result = new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
         result.setRGB(0,0,w,h,pixels,0,w);
         return result;
     }

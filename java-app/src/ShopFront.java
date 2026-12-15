@@ -72,9 +72,12 @@ enum ShopFront {
         if (type.matches(".*(분식|떡볶이).*")) return (seed&1)==0 ? PINK : ORANGE;
         if (type.matches(".*(국밥|순대|삼계탕|곰탕|감자탕|설렁탕).*") || name.matches(".*(국밥|곰탕|뼈사부).*"))
             return (seed&1)==0 ? BRICK : SOUP;
-        if (type.matches(".*(고기|구이|곱창|양꼬치|육류).*") || name.matches(".*(안창살|닭발).*"))
-            return switch(Math.floorMod(seed,3)) {case 0 -> STEEL; case 1 -> GRILL; default -> COPPER;};
-        return switch(Math.floorMod(seed,3)) {case 0 -> CREAM; case 1 -> OAK; default -> SAGE;};
+        boolean grill = type.matches(".*(고기|구이|곱창|양꼬치|육류).*") || name.matches(".*(안창살|닭발).*");
+        switch (Math.floorMod(seed, 3)) {
+            case 0: return grill ? STEEL : CREAM;
+            case 1: return grill ? GRILL : OAK;
+            default: return grill ? COPPER : SAGE;
+        }
     }
 
     void draw(Graphics2D g, BufferedImage sheet, int x, int y, boolean on) {

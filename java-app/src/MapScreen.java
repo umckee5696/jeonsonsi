@@ -73,8 +73,8 @@ class MapScreen extends JPanel {
         tools.add(icon("전체 보기",()->{ map.select(null); map.fitAll(); }));
         map.addPropertyChangeListener("revealing",e->tools.setVisible(!map.isAnimating()));
         buildCard();
-        map.setOnSelect(this::updateCard);
-        state.addListener(this::refresh);
+        map.setOnSelect(() -> updateCard());
+        state.addListener(() -> refresh());
         refresh();
     }
 
@@ -292,7 +292,7 @@ class MapScreen extends JPanel {
         JPanel top=new JPanel(new BorderLayout());
         top.setOpaque(false);
         top.add(Style.text("지도 안내",16,true,LIGHT));
-        top.add(icon("닫기",this::closeGuide),BorderLayout.EAST);
+        top.add(icon("닫기",() -> closeGuide()),BorderLayout.EAST);
         panel.add(top,BorderLayout.NORTH);
         JPanel rows=new JPanel(new GridLayout(4,1));
         rows.setOpaque(false);
@@ -469,24 +469,40 @@ class MapScreen extends JPanel {
                 g.setColor(getModel().isPressed()?GOLD:LIGHT);
                 g.setStroke(new BasicStroke(1.7f,1,1));
                 if(!isEnabled())g.setColor(DIM);
-                switch(name){
-                    case "모션 다시보기" -> {
+                switch (name) {
+                    case "모션 다시보기":
                         g.drawArc(-8,-8,16,16,90,-300);
                         g.drawLine(0,-8,4,-12);
                         g.drawLine(0,-8,4,-4);
                         g.fillPolygon(new int[]{-2,-2,4},new int[]{-4,4,0},3);
-                    }
-                    case "뒤로" -> { g.drawLine(3,-8,-5,0); g.drawLine(-5,0,3,8); }
-                    case "지도 안내" -> { g.drawOval(-9,-9,18,18); g.drawLine(0,0,0,4); g.fillOval(-1,-5,2,2); }
-                    case "확대" -> { g.drawLine(-7,0,7,0); g.drawLine(0,-7,0,7); }
-                    case "축소" -> g.drawLine(-7,0,7,0);
-                    case "전체 보기" -> {
-                        for(int i=0;i<4;i++){
-                            g.drawLine(-8,-3,-8,-8); g.drawLine(-8,-8,-3,-8);
+                        break;
+                    case "뒤로":
+                        g.drawLine(3,-8,-5,0);
+                        g.drawLine(-5,0,3,8);
+                        break;
+                    case "지도 안내":
+                        g.drawOval(-9,-9,18,18);
+                        g.drawLine(0,0,0,4);
+                        g.fillOval(-1,-5,2,2);
+                        break;
+                    case "확대":
+                        g.drawLine(-7,0,7,0);
+                        g.drawLine(0,-7,0,7);
+                        break;
+                    case "축소":
+                        g.drawLine(-7,0,7,0);
+                        break;
+                    case "전체 보기":
+                        for (int i = 0; i < 4; i++) {
+                            g.drawLine(-8,-3,-8,-8);
+                            g.drawLine(-8,-8,-3,-8);
                             g.rotate(Math.PI/2);
                         }
-                    }
-                    case "닫기" -> { g.drawLine(2,-5,12,5); g.drawLine(2,5,12,-5); }
+                        break;
+                    case "닫기":
+                        g.drawLine(2,-5,12,5);
+                        g.drawLine(2,5,12,-5);
+                        break;
                 }
                 g.dispose();
             }

@@ -87,7 +87,7 @@ class AppState {
 
 	private void changed() {
 		if (SwingUtilities.isEventDispatchThread()) for (Runnable r : listeners) r.run();
-		else SwingUtilities.invokeLater(this::changed);
+		else SwingUtilities.invokeLater(() -> changed());
 	}
 
 	// ---- 로그인 ----
@@ -138,10 +138,13 @@ class AppState {
 		if (reason != null) throw new IllegalStateException(reason);
 		if (progress.hasId(e.getId())) throw new IllegalStateException("이미 저장된 리뷰예요");
 		if (!e.hasAllLevels()) throw new IllegalStateException("아쉬운 점마다 정도를 골라 주세요");
+
+		// 화면에 알릴 변화만 미리 계산하고 저장이 끝나기 전에는 기존 기록을 유지한다.
 		ProgressService.Change change = progress.preview(e);
 		List<Experience> next = new ArrayList<>(mine);
 		next.add(e);
-		store.save(next);                 // 실패하면 여기서 예외가 나고 아무것도 바뀌지 않는다
+		store.save(next);
+
 		mine = next;
 		progress = new ProgressService(mine, change.xpAfter);
 		lastGain = progress;

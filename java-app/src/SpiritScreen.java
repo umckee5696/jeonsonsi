@@ -21,17 +21,46 @@ class SpiritScreen extends JPanel {
 			(int)Math.round(a.getBlue()*(1-t)+b.getBlue()*t));
 	}
 
+	private static Color skyColor(SpiritStage stage) {
+		switch (stage) {
+			case SUN: return new Color(67,91,150);
+			case SUN_WAVE: return new Color(26,104,165);
+			case GALAXY:
+			case GALAXY_GLOW: return new Color(64,43,113);
+			default: return new Color(36,49,89);
+		}
+	}
+
+	private static int starCount(SpiritStage stage) {
+		switch (stage) {
+			case CANDLE: return 16;
+			case LANTERN: return 28;
+			case STAR: return 66;
+			case MOON: return 75;
+			case SUN:
+			case SUN_WAVE: return 0;
+			case GALAXY: return 94;
+			case GALAXY_GLOW: return 115;
+			default: throw new IllegalArgumentException(stage.name());
+		}
+	}
+
+	private static Color topColor(SpiritStage stage) {
+		switch (stage) {
+			case SUN: return new Color(36,54,100);
+			case SUN_WAVE: return new Color(17,71,128);
+			case GALAXY:
+			case GALAXY_GLOW: return new Color(24,18,55);
+			default: return NIGHT;
+		}
+	}
+
 	void updateHeader() {
 		if (box.getComponentCount()<3) return;
 		int y = box.getVisibleRect().y;
 		int edge = box.getComponent(2).getY();
 		if (edge <= 0) return;
-		Color sky = switch (profileStage()) {
-			case SUN -> new Color(67,91,150);
-			case SUN_WAVE -> new Color(26,104,165);
-			case GALAXY, GALAXY_GLOW -> new Color(64,43,113);
-			default -> new Color(36,49,89);
-		};
+		Color sky = skyColor(profileStage());
 		Color bg = blend(blend(skyTop, sky, y/110.0), Color.WHITE, (y-edge+52)/64.0);
 		boolean dark = bg.getGreen()<130;
 		bar.setBackground(bg);
@@ -80,15 +109,7 @@ class SpiritScreen extends JPanel {
 					NeighborhoodMapPanel.glow(g,w-88,76,142,new Color(110,118,224),.19f+stage.ordinal()*.019f);
 				}
 			}
-			int stars = switch(stage) {
-				case CANDLE -> 16;
-				case LANTERN -> 28;
-				case STAR -> 66;
-				case MOON -> 75;
-				case SUN, SUN_WAVE -> 0;
-				case GALAXY -> 94;
-				case GALAXY_GLOW -> 115;
-			};
+			int stars = starCount(stage);
 			double time=System.nanoTime()/1e9;
 			for(int i=0;i<stars;i++){
 				double x=(.5+.49*Math.sin(13.19*i+1.6))*w;
@@ -190,7 +211,7 @@ class SpiritScreen extends JPanel {
 		xpText.setForeground(Color.WHITE);
 		if (target != null && seen.getStage() == target) {
 			SpiritStage old = SpiritStage.of(seen.getXp()-ProgressService.XP_PER_REVIEW);
-			growth.play(old, target, this::render);
+			growth.play(old, target, () -> render());
 		}
 	}
 
@@ -223,9 +244,9 @@ class SpiritScreen extends JPanel {
 		JScrollPane sp = Style.scroll(box);
 		sp.getViewport().setBackground(Color.WHITE);
 		sp.getViewport().addChangeListener(e -> updateHeader());
-		add(Style.fadeTop(sp, bar::getBackground, 32), BorderLayout.CENTER);
+		add(Style.fadeTop(sp, () -> bar.getBackground(), 32), BorderLayout.CENTER);
 
-		state.addListener(this::sync);
+		state.addListener(() -> sync());
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
 			if (isShowing()) skyTimer.start();
@@ -281,12 +302,7 @@ class SpiritScreen extends JPanel {
 	private void render() {
 		ProgressService p = state.progress();
 		SpiritStage stage = profileStage();
-		skyTop = switch (stage) {
-			case SUN -> new Color(36,54,100);
-			case SUN_WAVE -> new Color(17,71,128);
-			case GALAXY, GALAXY_GLOW -> new Color(24,18,55);
-			default -> NIGHT;
-		};
+		skyTop = topColor(stage);
 		box.setBackground(skyTop);
 		box.removeAll();
 
@@ -398,7 +414,7 @@ class SpiritScreen extends JPanel {
 		content.add(Style.text("계정", 16, true, Style.INK));
 		content.add(Box.createVerticalStrut(8));
 		content.add(accountCard());
-		SwingUtilities.invokeLater(this::updateHeader);
+		SwingUtilities.invokeLater(() -> updateHeader());
 		box.revalidate();
 		box.repaint();
 	}

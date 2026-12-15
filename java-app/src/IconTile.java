@@ -1,4 +1,5 @@
 import java.awt.*;
+import java.awt.image.BufferedImage;
 import javax.swing.*;
 
 // 항목별 그림을 한 번 읽고 재사용한다. 파일이 없으면 선 그림으로 표시한다.
@@ -12,7 +13,7 @@ class IconTile extends JComponent {
 			"맛", "서비스", "특이점", "가게"
 		};
 		try {
-			var sheet = javax.imageio.ImageIO.read(AppPath.file("icons/review-atlas.png"));
+			BufferedImage sheet = javax.imageio.ImageIO.read(AppPath.file("icons/review-atlas.png"));
 			if (sheet != null && sheet.getWidth() == 1254 && sheet.getHeight() == 1254) {
 				int[] x = {8, 317, 624, 933};
 				int[] y = {8, 318, 625, 940};
@@ -23,7 +24,7 @@ class IconTile extends JComponent {
 			}
 		} catch (java.io.IOException ignored) {}
 		try {
-			var pair = javax.imageio.ImageIO.read(AppPath.file("icons/service-cleanliness.png"));
+			BufferedImage pair = javax.imageio.ImageIO.read(AppPath.file("icons/service-cleanliness.png"));
 			if (pair != null && pair.getWidth() == 1774 && pair.getHeight() == 887) {
 				// 직원의 손끝이 중앙선을 넘어가므로 두 그림 사이의 여백에서 나눈다.
 				CACHE.put("서비스", pair.getSubimage(0, 0, 926, 887));
@@ -37,7 +38,7 @@ class IconTile extends JComponent {
 
 	private static void loadSingle(String label, String name) {
 		try {
-			var image = javax.imageio.ImageIO.read(AppPath.file("icons", name));
+			BufferedImage image = javax.imageio.ImageIO.read(AppPath.file("icons", name));
 			if (image != null) CACHE.put(label, image);
 		} catch (java.io.IOException ignored) {}
 	}

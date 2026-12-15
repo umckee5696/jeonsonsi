@@ -31,8 +31,9 @@ class ProgressService {
 			String id = e.getShopId();
 			if (e.getMode() == UseMode.VISIT) lit.add(id);
 			else {
-				int n = deliveries.merge(id, 1, Integer::sum);
-				if (n >= DELIVERY_TO_LIGHT) lit.add(id);
+				int count = deliveries.getOrDefault(id, 0) + 1;
+				deliveries.put(id, count);
+				if (count >= DELIVERY_TO_LIGHT) lit.add(id);
 			}
 		}
 	}

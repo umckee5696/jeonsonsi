@@ -185,7 +185,7 @@ class LoginScreen extends JPanel {
 		countdown.restart();
 		revalidate();
 		repaint();
-		SwingUtilities.invokeLater(codeField::requestFocusInWindow);
+		SwingUtilities.invokeLater(() -> codeField.requestFocusInWindow());
 	}
 
 	private void updateTime() {

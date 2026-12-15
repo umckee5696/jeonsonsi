@@ -21,7 +21,7 @@ final class DemoControls extends JPanel {
 		add(panel);
 		addMouseListener(new java.awt.event.MouseAdapter(){});
 		state.addListener(() -> {
-			if (isVisible()) SwingUtilities.invokeLater(this::refresh);
+			if (isVisible()) SwingUtilities.invokeLater(() -> refresh());
 		});
 		setVisible(false);
 	}
@@ -67,7 +67,7 @@ final class DemoControls extends JPanel {
 		}
 		if (state.isDemo() && "detail".equals(app.getScreenName())) {
 			Restaurant shop = app.getDetailScreen().getCurrent();
-			if (shop != null && state.getMine().stream().anyMatch(e -> shop.getId().equals(e.getShopId())))
+			if (shop != null && hasReview(shop))
 				grid(1).add(button("이 가게 시연 기록 초기화", false, () -> {
 					state.resetDemoShop(shop.getId());
 					app.showToast("이 가게의 시연 기록을 지웠어요");
@@ -84,6 +84,13 @@ final class DemoControls extends JPanel {
 		setBounds(Math.max(0,point.x-312),Math.max(0,point.y-h-6),312,h);
 		revalidate();
 		repaint();
+	}
+
+	private boolean hasReview(Restaurant shop) {
+		for (Experience e : state.getMine()) {
+			if (shop.getId().equals(e.getShopId())) return true;
+		}
+		return false;
 	}
 
 	private void showMap(int count) throws IOException {

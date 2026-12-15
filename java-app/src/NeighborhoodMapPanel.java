@@ -128,7 +128,7 @@ class NeighborhoodMapPanel extends JComponent {
 				clampCamera();
 			}
 		});
-		state.addListener(this::repaint);
+		state.addListener(() -> repaint());
 	}
 
 	void setOnSelect(Runnable r) { onSelect = r; }

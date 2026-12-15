@@ -12,7 +12,7 @@ final class ReviewTopics {
 		extra.setAlignmentX(Component.LEFT_ALIGNMENT);
 		extra.setOpaque(false);
 		int index = 0;
-		for (var entry : counts.entrySet()) {
+		for (Map.Entry<String, Integer> entry : counts.entrySet()) {
 			JPanel target = index < 2 ? parent : extra;
 			if (index++ > 0) target.add(Style.divider());
 			target.add(makeRow.apply(entry.getKey(),entry.getValue()));
